@@ -32,8 +32,16 @@
 # JSON with python3 for the same reason. curl is on that PATH too.
 #
 # USAGE
-#   scripts/check-hashes.sh [--quiet] [bucket-dir]
+#   scripts/check-hashes.sh [--quiet] [--fix] [bucket-dir]
 #   GH_API_TOKEN=... scripts/check-hashes.sh     # lifts the 60 req/h limit
+#
+# --fix rewrites a stale `hash` to the digest GitHub serves for that asset, in
+# place (tmp + rename, nothing else in the file changes). A re-uploaded asset
+# under an unchanged tag is exactly the case the scheduled auto-update cannot
+# see: it compares VERSIONS, so the hash stays stale forever and every install
+# fails. With --fix the bot heals it itself; the exit code is 1 only when a
+# stale hash could NOT be fixed (no digest, or the file did not carry the
+# literal), so an unfixable manifest is still loud.
 #
 # EXIT: 0 nothing stale | 1 at least one stale-hash | 2 bad usage | 8 the walk
 #       itself broke (no bucket dir, no python3, no curl)
@@ -41,12 +49,17 @@
 set -u
 
 quiet=0
-bucket="${1:-bucket}"
-case "${1:-}" in
-  --quiet) quiet=1; bucket="${2:-bucket}" ;;
-  -h|--help) sed -n '2,50p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-  -*) echo "check-hashes: unknown flag '$1'" >&2; exit 2 ;;
-esac
+fix=0
+bucket="bucket"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --quiet) quiet=1; shift ;;
+    --fix)   fix=1; shift ;;
+    -h|--help) sed -n '2,50p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -*) echo "check-hashes: unknown flag '$1'" >&2; exit 2 ;;
+    *) bucket="$1"; shift ;;
+  esac
+done
 
 [ -d "$bucket" ] || { echo "check-hashes: no bucket directory: $bucket" >&2; exit 8; }
 command -v curl >/dev/null 2>&1 || { echo "check-hashes: curl is required" >&2; exit 8; }
@@ -148,6 +161,33 @@ for a in data.get("assets") or []:
 PY
 }
 
+# apply_fix <manifest> <old-hash> <new-hash> — rewrite the literal `"hash":
+# "<old>"` in place. tmp + rename, so a crash cannot leave a half-written
+# manifest; JSON is re-parsed before the rename to prove the result is valid.
+# Prints "1" on success, "0" when the literal was not found exactly once.
+apply_fix() {
+  python3 - "$1" "$2" "$3" <<'PYEOF'
+import json, os, sys, tempfile
+path, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
+text = open(path, encoding="utf-8").read()
+needle = '"hash": "%s"' % old
+if text.count(needle) != 1:
+    print(0)
+    raise SystemExit(0)
+updated = text.replace(needle, '"hash": "%s"' % new, 1)
+try:
+    json.loads(updated)
+except Exception:
+    print(0)
+    raise SystemExit(0)
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".", prefix=".hashfix.")
+with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+    fh.write(updated)
+os.replace(tmp, path)
+print(1)
+PYEOF
+}
+
 # latest_version <json-file> <regex> — the greatest version the tag list names
 latest_version() {
   python3 - "$1" "$2" <<'PY'
@@ -185,6 +225,8 @@ PY
 
 stale_hash=0
 checked=0
+fixed_total=0
+fixed_list=""
 printf '%-28s %s\n' "manifest" "status"
 for f in "$bucket"/*.json; do
   [ -f "$f" ] || continue
@@ -221,10 +263,21 @@ for f in "$bucket"/*.json; do
     *)  printf '%-28s %s\n' "$name" "no-digest ($digest)"; continue ;;
   esac
 
+  fixed_note=""
   if [ -n "$want" ] && [ "$want" = "$digest" ]; then
     status="ok"
   elif [ -z "$want" ]; then
     status="no-digest (manifest has no literal hash)"
+  elif [ "$fix" = "1" ]; then
+    if [ "$(apply_fix "$f" "$want" "$digest")" = "1" ]; then
+      status="ok"
+      fixed_note="  fixed $name: $want -> $digest"
+      fixed_total=$((fixed_total + 1))
+      fixed_list="${fixed_list:+$fixed_list,}$name"
+    else
+      status="stale-hash (could not rewrite the literal)"
+      stale_hash=$((stale_hash + 1))
+    fi
   else
     status="stale-hash"
     stale_hash=$((stale_hash + 1))
@@ -249,7 +302,17 @@ PY
   fi
 
   printf '%-28s %s%s\n' "$name" "$status" "$warn"
+  [ -n "$fixed_note" ] && printf '%s\n' "$fixed_note"
 done
 
-[ "$quiet" = "1" ] || printf '\n%d manifest(s) checked, %d stale hash(es)\n' "$checked" "$stale_hash"
+if [ "$quiet" = "1" ]; then
+  :
+elif [ "$fix" = "1" ]; then
+  printf '\n%d manifest(s) checked, %d hash(es) synced from the API digest, %d stale hash(es) left\n' \
+    "$checked" "$fixed_total" "$stale_hash"
+else
+  printf '\n%d manifest(s) checked, %d stale hash(es)\n' "$checked" "$stale_hash"
+fi
+# A machine-readable list for the CI commit message; only when something moved.
+[ -n "$fixed_list" ] && printf 'fixed-list: %s\n' "$fixed_list"
 [ "$stale_hash" -eq 0 ]
