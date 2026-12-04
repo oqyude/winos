@@ -190,6 +190,12 @@ authoritative value is `assets[].digest` from
 computed by GitHub) — check it against the downloaded bytes before editing the
 manifest.
 
+`scripts/check-hashes.sh` is that check in executable form: it walks
+`bucket/*.json`, reads `assets[].digest` for each GitHub release asset and
+compares it with the manifest `hash` (`ok` / `stale-hash` / `stale-version` /
+`no-digest` / `not-github` / `unknown`). It exits 1 on `stale-hash` only; a
+newer release is a warning, and "the API did not answer" is never a failure.
+
 ## State
 
 | File | Tracked? | Meaning |
