@@ -1,20 +1,20 @@
 {
-    "version": "4.8.11",
+    "version": "4.8.14",
     "description": "Proxy server manager powered by Xray core",
     "homepage": "https://github.com/Happ-proxy/happ-desktop",
     "license": "Freeware",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/Happ-proxy/happ-desktop/releases/download/4.8.11/setup-Happ.x64.exe",
-            "hash": "bf454ab83efc53e33bfa080030831a33ed66fcb22557e2247ac1015e2f4ce32b",
+            "url": "https://github.com/Happ-proxy/happ-desktop/releases/download/4.8.14/setup-Happ.x64.exe",
+            "hash": "5a6887fecc2d98d83e47a0abd8ef4df3c6ddef234f6ad799ca820328219dfdee",
             "pre_install": [
                 "Expand-InnoArchive \"$dir\\setup-Happ.x64.exe\" \"$dir\" -Removal",
                 "if (Test-Path \"$dir\\{app}\") { Move-Item \"$dir\\{app}\\*\" \"$dir\" -Force; Remove-Item \"$dir\\{app}\" -Recurse -Force }"
             ]
         },
         "arm64": {
-            "url": "https://github.com/Happ-proxy/happ-desktop/releases/download/4.8.11/setup-Happ.arm64.exe",
-            "hash": "4485fe2337138941f9a377dfc40ce75b6748e0902af6f094a6431fadcef71fe9",
+            "url": "https://github.com/Happ-proxy/happ-desktop/releases/download/4.8.14/setup-Happ.arm64.exe",
+            "hash": "e87df58eb3358d52bd0ae285973a09dde78374e93c958bba92a5cf6d22092189",
             "pre_install": [
                 "Expand-InnoArchive \"$dir\\setup-Happ.arm64.exe\" \"$dir\" -Removal",
                 "if (Test-Path \"$dir\\{app}\") { Move-Item \"$dir\\{app}\\*\" \"$dir\" -Force; Remove-Item \"$dir\\{app}\" -Recurse -Force }"
