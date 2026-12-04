@@ -231,8 +231,49 @@ jobs:
             echo "EOF"
           } >> "$GITEA_OUTPUT"
 
+      - name: Sync stale hashes from the API digest
+        id: hashfix
+        # WHY THIS IS NOT A PLAIN `check-hashes.sh`. The auto-update above only
+        # moves a manifest when the VERSION changes; a vendor that re-uploads
+        # the built asset under the same tag keeps the version and leaves the
+        # hash stale, so every install fails and no scheduled run notices
+        # (README.md, "A re-uploaded asset under an unchanged tag"). A check
+        # that merely failed here would be red every six hours until a human
+        # edited the file. So this step HEALS the hash from `assets[].digest`
+        # and reports drift; the commit below publishes it.
+        #
+        # Not blocking: exit 1 (a stale hash that could not be fixed) is an
+        # `::error::` in the log, but the hashes that WERE fixed are still
+        # committed — throwing that work away would be the worse failure.
+        env:
+          REPO_ROOT: ${{ steps.discover.outputs.repo_root }}
+          GH_API_TOKEN: ${{ secrets.GH_API_TOKEN }}
+        run: |
+          set -eu
+          cd "${REPO_ROOT:-${GITHUB_WORKSPACE:-$PWD}}"
+          [[ -d bucket ]] || { echo "::error::bucket/ not found at $PWD"; exit 1; }
+
+          rc=0
+          out="$(bash scripts/check-hashes.sh --fix 2>&1)" || rc=$?
+          printf '%s\n' "$out"
+
+          fixed_list="$(printf '%s\n' "$out" | sed -n 's/^fixed-list: //p' | head -n1)"
+          if git diff --quiet bucket/; then
+            echo "drift=no" >> "$GITEA_OUTPUT"
+          else
+            echo "drift=yes" >> "$GITEA_OUTPUT"
+          fi
+          if [[ -n "$fixed_list" ]]; then
+            echo "fixed=$fixed_list" >> "$GITEA_OUTPUT"
+          fi
+          if [[ "$rc" -ne 0 ]]; then
+            echo "::error::check-hashes --fix left stale hash(es) it could not rewrite (see the table above); fixed ones are still committed"
+          fi
+          # Never fail the job: the commit step decides from `drift`.
+          exit 0
+
       - name: Commit and push
-        if: steps.discover.outputs.summary != 'none'
+        if: steps.discover.outputs.summary != 'none' || steps.hashfix.outputs.drift == 'yes'
         env:
           # Root of the checkout, resolved by the previous step.
           REPO_ROOT: ${{ steps.discover.outputs.repo_root }}
@@ -263,9 +304,17 @@ jobs:
 
           trigger="${{ gitea.event_name }}"
           summary="${{ steps.discover.outputs.summary }}"
+          hashlist="${{ steps.hashfix.outputs.fixed }}"
           {
             echo "chore(bucket): auto-update [${trigger}]"
-            echo "$summary"
+            if [[ "$summary" != "none" && -n "$summary" ]]; then
+              echo "$summary"
+            fi
+            # Only when the hash step actually rewrote something: `drift` is
+            # "bucket/ changed", which is also true for a plain version bump.
+            if [[ -n "$hashlist" ]]; then
+              echo "- hash synced from API digest: $hashlist"
+            fi
           } | git commit -F -
 
           git push origin HEAD
