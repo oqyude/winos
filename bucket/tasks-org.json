@@ -1,16 +1,16 @@
 {
-    "version": "15.14",
+    "version": "15.14.2",
     "description": "Tasks.org — open-source task manager (formerly Astrid Tasks). Syncs with CalDAV, Google Tasks, and more.",
     "homepage": "https://tasks.org",
     "license": "GPL-3.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/tasks/tasks/releases/download/15.14/tasks-org-15.14.0-windows-amd64.zip",
-            "hash": "6830c8e38844d4a6cbe05aeb0ce9596e440027ee7d214ff35b8e2d08c6690580"
+            "url": "https://github.com/tasks/tasks/releases/download/15.14.2/tasks-org-15.14.2-windows-amd64.zip",
+            "hash": "026d181719780031e42355dca2c0e961a3ab41f151debc8340c8e0db72876cdb"
         },
         "arm64": {
-            "url": "https://github.com/tasks/tasks/releases/download/15.14/tasks-org-15.14.0-windows-aarch64.zip",
-            "hash": "f1ccf0069538908d158ab7906752c2ba2efd4048fa54f22b33c3a1c72c0bdfe0"
+            "url": "https://github.com/tasks/tasks/releases/download/15.14.2/tasks-org-15.14.2-windows-aarch64.zip",
+            "hash": "90d31f5c630ff26a9260acb115b3aaaf1e1b07e25e3df7a69e0653ef31dc2aed"
         }
     },
     "bin": "bin/Tasks.org.exe",
@@ -27,10 +27,10 @@
     "autoupdate": {
         "architecture": {
             "64bit": {
-                "url": "https://github.com/tasks/tasks/releases/download/$version/tasks-org-$version.0-windows-amd64.zip"
+                "url": "https://github.com/tasks/tasks/releases/download/$version/tasks-org-$version-windows-amd64.zip"
             },
             "arm64": {
-                "url": "https://github.com/tasks/tasks/releases/download/$version/tasks-org-$version.0-windows-aarch64.zip"
+                "url": "https://github.com/tasks/tasks/releases/download/$version/tasks-org-$version-windows-aarch64.zip"
             }
         }
     }

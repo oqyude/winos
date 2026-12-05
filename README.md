@@ -196,6 +196,14 @@ compares it with the manifest `hash` (`ok` / `stale-hash` / `stale-version` /
 `no-digest` / `not-github` / `unknown`). It exits 1 on `stale-hash` only; a
 newer release is a warning, and "the API did not answer" is never a failure.
 
+**Asset NAMES change between releases too** (2026-12-05): `justray` renamed
+`justray_1.8.0_windows_amd64.zip` to `justray-1.9.5-windows-amd64.zip` (the
+separator), and `tasks.org` dropped the `.0` suffix once its version became
+three-part (`tasks-org-15.14.0-…` → `tasks-org-15.14.2-…`). An `autoupdate`
+template that still builds the old name downloads a 404 and the update is
+skipped; `check-hashes.sh` shows that as `unknown (asset '…' is not in <tag>)`.
+When a release renames its assets, fix the template, not the version.
+
 ## State
 
 | File | Tracked? | Meaning |
