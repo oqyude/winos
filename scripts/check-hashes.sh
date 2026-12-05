@@ -154,10 +154,14 @@ try:
     data = json.load(open(sys.argv[1], encoding="utf-8"))
 except Exception:
     raise SystemExit(0)
+found = False
 for a in data.get("assets") or []:
     if a.get("name") == sys.argv[2]:
-        print(a.get("digest") or "")
+        found = True
+        print(a.get("digest") or "nodigest")
         break
+if not found:
+    print("missing")
 PY
 }
 
@@ -196,7 +200,8 @@ try:
     data = json.load(open(sys.argv[1], encoding="utf-8"))
 except Exception:
     raise SystemExit(0)
-tags = [r.get("tag_name", "") for r in data if isinstance(r, dict)]
+tags = [r.get("tag_name", "") for r in data
+        if isinstance(r, dict) and not r.get("prerelease") and not r.get("draft")]
 if not tags:
     raise SystemExit(0)
 pattern = sys.argv[2]
@@ -253,15 +258,15 @@ for f in "$bucket"/*.json; do
   fi
   printf '%s' "$body" > "$cache/rel.json"
   digest=$(digest_of "$cache/rel.json" "$asset")
-  if [ -z "$digest" ]; then
-    printf '%-28s %s\n' "$name" "unknown (asset '$asset' is not in $tag)"
-    continue
-  fi
   case "$digest" in
+    missing)  printf '%-28s %s\n' "$name" "unknown (asset '$asset' is not in $tag)"; continue ;;
+    nodigest) printf '%-28s %s\n' "$name" "no-digest (GitHub reports none for '$asset')"; continue ;;
+    '')       printf '%-28s %s\n' "$name" "no-digest (GitHub reports none for '$asset')"; continue ;;
     sha256:*) digest=${digest#sha256:} ;;
-    '') printf '%-28s %s\n' "$name" "no-digest"; continue ;;
-    *)  printf '%-28s %s\n' "$name" "no-digest ($digest)"; continue ;;
   esac
+  # A manifest written with the algorithm prefix is the same value: compare
+  # the hex, not the spelling (portproxygui shipped with "sha256:…").
+  want=${want#sha256:}
 
   fixed_note=""
   if [ -n "$want" ] && [ "$want" = "$digest" ]; then
