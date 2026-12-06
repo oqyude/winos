@@ -1,12 +1,12 @@
 {
-    "version": "3.9.5",
+    "version": "3.9.7",
     "description": "INCY Desktop — AI-powered platform",
     "homepage": "https://github.com/INCY-DEV/incy-platforms",
     "license": "Proprietary",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/INCY-DEV/incy-platforms/releases/download/desktop-v3.9.5/incy-windows-portable.zip",
-            "hash": "f5b0d483af98512abf39e9a47c8bde52329d1b7720dc4724291a54a2f30e51a3"
+            "url": "https://github.com/INCY-DEV/incy-platforms/releases/download/desktop-v3.9.7/incy-windows-portable.zip",
+            "hash": "c5e1f0f9f87d0231b1643e395b1e4c1e9e83917daa53d42d06a24784c0f02853"
         }
     },
     "extract_dir": "incy",
