@@ -33,11 +33,18 @@
 
 .PARAMETER ManifestPath
     One or more manifests to update. Defaults to both bucket/zapretcontrol.json
-    and bucket/zapretcontrol6.json. Positional, alias -Manifest.
+    and bucket/zapretcontrol6.json. Positional, alias -Manifest. On the command
+    line `-ManifestPath a.json,b.json` is accepted too: `pwsh -File` passes the
+    comma form as one string, and it is split here.
 
 .PARAMETER AssetName
     Release asset to pin (e.g. ZapretControl-8.0.zip). Defaults to the filename
     of each manifest's current url -- normally the right thing.
+
+.PARAMETER ReleaseJson
+    Read the release list from this local file instead of calling the GitHub
+    API. Exists so the updater can be tested offline against fixtures; CI calls
+    the API.
 
 .PARAMETER Repository
     GitHub repository of the release. Defaults to Virenbar/ZapretControl.
@@ -69,6 +76,8 @@ param(
 
     [string]$AssetName,
 
+    [string]$ReleaseJson,
+
     [string]$Repository = 'Virenbar/ZapretControl',
 
     [string]$ApiBase = 'https://api.github.com',
@@ -86,6 +95,17 @@ if (-not $ManifestPath) {
     $ManifestPath = @(
         (Join-Path $scriptRoot '..\bucket\zapretcontrol.json'),
         (Join-Path $scriptRoot '..\bucket\zapretcontrol6.json')
+    )
+}
+else {
+    # `pwsh -File ... -ManifestPath a.json,b.json` hands the comma form over as
+    # ONE string -- -File mode does not build a PowerShell array. Split it here
+    # so both the CLI form and a real array (dot-sourced or inline) work.
+    $ManifestPath = @(
+        $ManifestPath |
+            ForEach-Object { $_ -split ',' } |
+            ForEach-Object { $_.Trim() } |
+            Where-Object { $_ }
     )
 }
 
@@ -196,25 +216,35 @@ $tempDir = [System.IO.Path]::GetTempPath()
 # One API call for the whole batch. The release LIST, not /releases/latest: a
 # repo may keep a rolling release on top, and the list lets us skip drafts,
 # prereleases and non-version tags explicitly.
-$apiFile = Join-Path $tempDir ("zapretcontrol-{0}.json" -f [guid]::NewGuid().ToString('N'))
-$apiUrl = "$ApiBase/repos/$Repository/releases?per_page=30"
-$curlArgs = @('-fsSL', '--max-time', '60', '-H', 'Accept: application/vnd.github+json')
-if ($env:GH_API_TOKEN) {
-    $curlArgs += @('-H', "Authorization: Bearer $($env:GH_API_TOKEN)")
-}
-try {
-    Write-Host "zapretcontrol: fetching $apiUrl"
-    & $curlExe @curlArgs -o $apiFile $apiUrl 2>$null
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $apiFile)) {
-        throw "GitHub API request failed (curl exit $LASTEXITCODE): $apiUrl"
+if ($ReleaseJson) {
+    $releaseFile = [System.IO.Path]::GetFullPath($ReleaseJson)
+    if (-not (Test-Path -LiteralPath $releaseFile -PathType Leaf)) {
+        throw "Release JSON not found: $releaseFile"
     }
-    # @() around the pipeline: ConvertFrom-Json unwraps a single-element JSON
-    # array into a scalar, and a repository with one release would then be
-    # mistaken for a non-list response.
-    $releases = @(Get-Content -LiteralPath $apiFile -Raw | ConvertFrom-Json)
+    Write-Host "zapretcontrol: reading release list from $releaseFile"
+    $releases = @(Get-Content -LiteralPath $releaseFile -Raw | ConvertFrom-Json)
 }
-finally {
-    [System.IO.File]::Delete($apiFile)
+else {
+    $apiFile = Join-Path $tempDir ("zapretcontrol-{0}.json" -f [guid]::NewGuid().ToString('N'))
+    $apiUrl = "$ApiBase/repos/$Repository/releases?per_page=30"
+    $curlArgs = @('-fsSL', '--max-time', '60', '-H', 'Accept: application/vnd.github+json')
+    if ($env:GH_API_TOKEN) {
+        $curlArgs += @('-H', "Authorization: Bearer $($env:GH_API_TOKEN)")
+    }
+    try {
+        Write-Host "zapretcontrol: fetching $apiUrl"
+        & $curlExe @curlArgs -o $apiFile $apiUrl 2>$null
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $apiFile)) {
+            throw "GitHub API request failed (curl exit $LASTEXITCODE): $apiUrl"
+        }
+        # @() around the pipeline: ConvertFrom-Json unwraps a single-element
+        # JSON array into a scalar, and a repository with one release would
+        # then be mistaken for a non-list response.
+        $releases = @(Get-Content -LiteralPath $apiFile -Raw | ConvertFrom-Json)
+    }
+    finally {
+        [System.IO.File]::Delete($apiFile)
+    }
 }
 
 if ($releases.Count -eq 0) {
@@ -371,7 +401,10 @@ foreach ($path in $ManifestPath) {
         Write-Host ("{0}: unchanged ({1}; asset {2})" -f $fact.Name, $selected.Version, $manifestAsset)
     }
     else {
-        if ($fact.Version -ne $selected.Version) {
+        if (-not $written) {
+            Write-Host ("{0}: would update to {1} (-WhatIf; nothing written)" -f $fact.Name, $selected.Version)
+        }
+        elseif ($fact.Version -ne $selected.Version) {
             Write-Host ("{0}: version {1} -> {2}" -f $fact.Name, $fact.Version, $selected.Version)
         }
         else {
@@ -380,7 +413,6 @@ foreach ($path in $ManifestPath) {
         Write-Host ("  asset: {0} (hash from {1})" -f $manifestAsset, $hashSource)
         if ($fact.Url -ne $newUrl) { Write-Host ("  url:   {0} -> {1}" -f $fact.Url, $newUrl) }
         if ($fact.Hash -ne $newHash) { Write-Host ("  hash:  {0} -> {1}" -f $fact.Hash, $newHash) }
-        if (-not $written) { Write-Host '  (-WhatIf: nothing written)' }
     }
 }
 
