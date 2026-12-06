@@ -6,7 +6,7 @@
     "architecture": {
         "64bit": {
             "url": "https://github.com/INCY-DEV/incy-platforms/releases/download/desktop-v3.9.7/incy-windows-portable.zip",
-            "hash": "c5e1f0f9f87d0231b1643e395b1e4c1e9e83917daa53d42d06a24784c0f02853"
+            "hash": "9a4b7c92609dc9ededafa1b42149cc745ea3fb9ada36261c4689b7bf97faaf30"
         }
     },
     "extract_dir": "incy",
