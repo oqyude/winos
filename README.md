@@ -178,20 +178,18 @@ Scoop manifests, including `bucket/winos.json` for installing `winos` itself.
 (`.gitea/workflows/auto-update.yml`); `manifests/*.json` are plugin manifests
 and are maintained by hand.
 
-Two upstreams have a dedicated updater of their own:
+Two manifests are led by their own workflows, and the generic loop skips both
+by name:
 
-| Manifest | Workflow | Version / hash come from |
+| Manifest | Workflow | Why not the generic loop |
 |---|---|---|
-| `kvrt` | `.gitea/workflows/update-kvrt.yml` | `kvrt.xml` (product version + databases timestamp); unversioned `latest` URL, so no hash is pinned and the generic loop cannot lead it |
-| `zapretcontrol`, `zapretcontrol6` | `.gitea/workflows/update-zapretcontrol.yml` | the release **tag** (`v2.0.0` → `2.0.0`) and the asset **`digest`**; one script updates both files, each pinned to its own asset (`ZapretControl-8.0.zip` / `ZapretControl-6.0.zip`) |
+| `kvrt` | `.gitea/workflows/update-kvrt.yml` | unversioned `latest` URL and no release tag: the version comes from `kvrt.xml`, and no hash is pinned |
+| `zapretcontrol`, `zapretcontrol6` | `.gitea/workflows/update-zapretcontrol.yml` | two sources of truth in one release: the version is the release **tag** (`v2.0.0` → `2.0.0`), the hash is the asset **`digest`**, and each manifest pins its own asset (`ZapretControl-8.0.zip` / `ZapretControl-6.0.zip`) |
 
-The ZapretControl release tag and its asset filenames use different numbering
-(`v1.6.3` next to `ZapretControl-8.0.zip`), so a version read from one and a url
-read from the other never converged — that is why the manifests were excluded
-from the generic loop by name. Both fields now come from the same release
-object, the manifests name the real assets, and the generic loop leads them as
-well; the dedicated workflow stays the cheaper path (hash from `digest`, no
-download) and the one that repairs a manifest the generic path cannot read.
+For ZapretControl the tag and the asset filenames use different numbering, so a
+version read from one and a url read from the other never converge. The
+dedicated workflow is the only writer for those two manifests; `auto-update.yml`
+skips them on purpose.
 
 **A re-uploaded asset under an unchanged tag is invisible to that CI**
 (2026-11-04). `checkver` compares VERSIONS, so a vendor that replaces the
