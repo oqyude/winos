@@ -178,6 +178,21 @@ Scoop manifests, including `bucket/winos.json` for installing `winos` itself.
 (`.gitea/workflows/auto-update.yml`); `manifests/*.json` are plugin manifests
 and are maintained by hand.
 
+Two upstreams have a dedicated updater of their own:
+
+| Manifest | Workflow | Version / hash come from |
+|---|---|---|
+| `kvrt` | `.gitea/workflows/update-kvrt.yml` | `kvrt.xml` (product version + databases timestamp); unversioned `latest` URL, so no hash is pinned and the generic loop cannot lead it |
+| `zapretcontrol`, `zapretcontrol6` | `.gitea/workflows/update-zapretcontrol.yml` | the release **tag** (`v2.0.0` → `2.0.0`) and the asset **`digest`**; one script updates both files, each pinned to its own asset (`ZapretControl-8.0.zip` / `ZapretControl-6.0.zip`) |
+
+The ZapretControl release tag and its asset filenames use different numbering
+(`v1.6.3` next to `ZapretControl-8.0.zip`), so a version read from one and a url
+read from the other never converged — that is why the manifests were excluded
+from the generic loop by name. Both fields now come from the same release
+object, the manifests name the real assets, and the generic loop leads them as
+well; the dedicated workflow stays the cheaper path (hash from `digest`, no
+download) and the one that repairs a manifest the generic path cannot read.
+
 **A re-uploaded asset under an unchanged tag is invisible to that CI**
 (2026-11-04). `checkver` compares VERSIONS, so a vendor that replaces the
 release file for an existing tag leaves the manifest's `hash` stale while the

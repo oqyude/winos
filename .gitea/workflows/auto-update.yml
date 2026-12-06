@@ -15,7 +15,16 @@ name: Auto-Update Bucket
 #
 # Excludes:
 #   kvrt.json        - has its own .gitea/workflows/update-kvrt.yml (kvrt.xml)
-#   zapretcontrol*   - encoding issues, handled in a separate task
+#
+# zapretcontrol.json / zapretcontrol6.json used to be name-excluded here: their
+# `version` was the release tag (1.6.3) while their url named an asset with a
+# different numbering (ZapretControl-8.0.zip / ZapretControl-6.0.zip), so the
+# generic path below could not be trusted to keep them consistent. That is
+# fixed: .gitea/workflows/update-zapretcontrol.yml takes the version from the
+# release TAG and the hash from the asset `digest`, and the manifests now name
+# the real assets -- so the loop below leads them like any other GitHub-backed
+# manifest. (The dedicated workflow stays the authority for the tag/digest
+# pairing and repairs a manifest the generic path cannot read.)
 
 on:
   workflow_dispatch: {}
@@ -161,7 +170,7 @@ jobs:
 
             # Excluded tools.
             case "$tool" in
-              kvrt|zapretcontrol|zapretcontrol6)
+              kvrt)
                 echo "::notice::$tool: skipped (custom update path)"
                 continue
                 ;;
