@@ -62,7 +62,7 @@ W-серия слияния идёт линейно по фазам 0 → 1 → 
 | **T18** | Исполняемый код лежит в каталоге данных | `data/isolate/EqualizerAPO.ps1`; `src/modules/methods/isolate.ps1:11-13` | **реструктуризация** | средний | низкая-средняя | страховка: `bucket/winos.json:9-12` (публикуется) |
 | **T19** | `scripts/` — 4 разные роли в одной папке (dev-точки / дубли модулей / CI / генераторы) | `scripts/` | **реструктуризация** | средний | низкая-средняя | страховка: после решения по T22 |
 | **T20** | Два синтаксиса токенов на одно понятие: `$persist`/`$env:USERPROFILE` и `%VAR%` | `src/modules/common/State.ps1:88-91`; `src/modules/plugins/common/Manifest.ps1:208-214` | хрупкость | высокий | средняя | **решение владельца** |
-| **T21** | Ни один CI не запускает `test.ps1`/`lint.ps1` | `.gitea/workflows/` (только `auto-update.yml`, `update-kvrt.yml`) | хрупкость | средний | **высокая** | **решение владельца** — `project-rules.md:40` |
+| **T21** | Ни один CI не запускает `test.ps1`/`lint.ps1` | `.gitea/workflows/` (только `auto-update.yml`, `update-kvrt.yml`, `update-zapretcontrol.yml`) | хрупкость | средний | **высокая** | **решение владельца** — `project-rules.md:40` |
 | **T22** | `update-manifest.sh:85` требует `jq`, которого нет на раннере → **тихий скип всех обновлений** | `scripts/update-manifest.sh:85-87`; `.gitea/workflows/auto-update.yml:143-148,215-218` | хрупкость | средний-высокий | **высокая** | **решение владельца** (какой JSON-инструментарий канонический) |
 | **T23** | Три источника версии, расходятся: `0.1.2` / `0.1.2` / `0.0.1` | `main.ps1:42`; `bucket/winos.json:2`; `src/modules/plugins/vars.ps1:41` | дрейф | низкий | средняя | после T08 |
 | **T24** | `$data` молча переключается на машинный `~/Storage/winos/data` вместо репозиторного | `src/vars.ps1:66`; обход в тестах `tests/vars.Tests.ps1:137-138` | хрупкость | средний | средняя | **решение владельца** (меняет поведение) |
@@ -88,6 +88,18 @@ W-серия слияния идёт линейно по фазам 0 → 1 → 
 **W9 закрыта без восстановления.** `oc-serve.*` дублируют `opencode-serve.ps1` (W4), `herdr-*` пишутся заново в W10 с тестами, не по памяти.
 
 **W13 — ручная операция владельца.** Критерии зелёные; физическое удаление/архивирование `S:\Git\powerlinks` делается владельцем после ревью изменений с `merge-powerlinks` на `dev`.
+
+## Задачи бакета (сессия 2026-12-06)
+
+**Происхождение:** решение владельца 2026-12-06, вариант B — свой апдейтер для `zapretcontrol`/`zapretcontrol6` вместо Excavator. База: лейн `agent/zapret-updater` от `dev`.
+
+| ID | Задача | Статус |
+|---|---|---|
+| **B1** | Свой апдейтер ZapretControl: version из тега релиза, hash из `assets[].digest` | ✅ completed (`7d9ddc9`) |
+
+**Почему не общий цикл.** У Virenbar/ZapretControl тег релиза и имя ассета — разные нумерации: тег `v1.6.3`, ассеты `ZapretControl-8.0.zip` / `ZapretControl-6.0.zip`. Манифесты стояли на `version: 1.6.3` при url с 8.0/6.0-ассетом, поэтому `checkver` и `autoupdate` расходились, а `auto-update.yml` исключал их по имени с пометкой «encoding issues» (неверная причина).
+
+**Что сделано.** `scripts/update-zapretcontrol.ps1` (оба манифеста за вызов; ассет — из текущего url каждого файла) + `.gitea/workflows/update-zapretcontrol.yml` по образцу kvrt (pwsh из devshell `ci`, без jq). `zapretcontrol*` остаются в case-исключении `auto-update.yml` — один владелец манифеста (dedicated workflow), шапка объясняет причину: version из тега релиза, hash из digest ассета. Манифесты переведены на 2.0.0 скриптом; `extract_dir` проверен в обоих zip-ах 2.0.0. `check-hashes.sh` → `zapretcontrol ok`, `zapretcontrol6 ok` (rc=0). Pester: `tests/update-zapretcontrol.Tests.ps1` — 7 тестов на фикстурах релиза, без сети (тег → version, свой ассет на манифест, digest → hash, провал без digest и без ассета, `-WhatIf`). `test.ps1` в этой Linux-песочнице: 178 failed / 166 passed — падения средовые (`/winos-*.txt` permission denied, null `Path` из Windows-переменных, пустой вывод подпроцессов); тесты `zapretcontrol` не упоминают, `src/` не тронут.
 
 ## Архив
 

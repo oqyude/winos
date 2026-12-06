@@ -15,7 +15,11 @@ name: Auto-Update Bucket
 #
 # Excludes:
 #   kvrt.json        - has its own .gitea/workflows/update-kvrt.yml (kvrt.xml)
-#   zapretcontrol*   - encoding issues, handled in a separate task
+#   zapretcontrol*   - has its own .gitea/workflows/update-zapretcontrol.yml:
+#                      the manifest has two sources of truth (version from the
+#                      release TAG, hash from the asset `digest`) and only that
+#                      workflow knows the pairing, so the loop below leaves
+#                      them alone on purpose.
 
 on:
   workflow_dispatch: {}

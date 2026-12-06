@@ -1,12 +1,12 @@
 {
-    "version": "1.6.3",
+    "version": "2.0.0",
     "description": "GUI for Zapret. Анти-DPI для Windows.",
     "homepage": "https://github.com/Virenbar/ZapretControl",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/Virenbar/ZapretControl/releases/download/v1.6.3/ZapretControl-8.0.zip",
-            "hash": "f366e8cf4c5926b78bbf6e3b4939199161dafd3f071daee0d262d3c7ba6d9c88",
+            "url": "https://github.com/Virenbar/ZapretControl/releases/download/v2.0.0/ZapretControl-8.0.zip",
+            "hash": "664397d686bbec8be7f1912d7a17025d91fc51a71f1f239bf29713beed102b1f",
             "pre_install": "if (!(Test-Path \"$persist_dir\\Config.xml\")) { New-Item \"$dir\\Config.xml\" -ItemType File | Out-Null }"
         }
     },
