@@ -1,16 +1,16 @@
 {
-    "version": "1.0.1",
+    "version": "1.1.0",
     "description": "A modern cross-platform GUI for yt-dlp built with Tauri and Vue",
     "homepage": "https://github.com/imsyy/yt-dlp-gui",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/imsyy/yt-dlp-gui/releases/download/v1.0.1/YDL.GUI_1.0.1_x64_en-US.msi",
-            "hash": "bdc1807cde675d6aef1708f3428acf41e1dd7fab353d3f0e67961881368bb3a2"
+            "url": "https://github.com/imsyy/yt-dlp-gui/releases/download/v1.1.0/YDL.GUI_1.1.0_x64_en-US.msi",
+            "hash": "1895323f701bd6819ec89f42146b4d9776951bf783ef2ef43949ba784e71d9bf"
         },
         "arm64": {
-            "url": "https://github.com/imsyy/yt-dlp-gui/releases/download/v1.0.1/YDL.GUI_1.0.1_arm64_en-US.msi",
-            "hash": "921f3a978bb4f7151adaa466eab5ce6e91e56a84b6b3e194b901eb7ceaf1d872"
+            "url": "https://github.com/imsyy/yt-dlp-gui/releases/download/v1.1.0/YDL.GUI_1.1.0_arm64_en-US.msi",
+            "hash": "b330867e9246dc80b53f62f1a0391ba61a434b3ea55a3dc913de2c4399272bb6"
         }
     },
     "extract_dir": "PFiles/YDL GUI",
