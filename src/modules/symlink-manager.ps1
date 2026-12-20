@@ -36,6 +36,7 @@ foreach ($entry in $entries) {
     $delta += $categorized
 }
 
+$exitCode = 0
 switch ($action) {
     "plan" {
         Write-Host "=== Plan ===" -ForegroundColor Cyan
@@ -69,14 +70,16 @@ $icon = switch ($r.action) {
             $results += $entryResults
         }
 
-        $created  = ($results | Where-Object { $_.status -eq 'created' }).Count
-        $replaced = ($results | Where-Object { $_.status -eq 'replaced' }).Count
-        $resolved = ($results | Where-Object { $_.status -eq 'resolved' }).Count
-        $skipped  = ($results | Where-Object { $_.status -eq 'skipped' }).Count
-        $failed   = ($results | Where-Object { $_.status -eq 'failed' }).Count
+        $created  = @($results | Where-Object { $_.status -eq 'created' }).Count
+        $replaced = @($results | Where-Object { $_.status -eq 'replaced' }).Count
+        $resolved = @($results | Where-Object { $_.status -eq 'resolved' }).Count
+        $skipped  = @($results | Where-Object { $_.status -eq 'skipped' }).Count
+        $failed   = @($results | Where-Object { $_.status -eq 'failed' }).Count
 
         Write-Host ""
         Write-Host ("Created: {0}  Replaced: {1}  Resolved: {2}  Skipped: {3}  Failed: {4}" -f $created, $replaced, $resolved, $skipped, $failed) -ForegroundColor Cyan
+
+        $exitCode = Get-ReconcileOutcome -Results $results -WhatIf:$WhatIfPreference
     }
     "snapshot" {
         Write-Host "=== Snapshot ===" -ForegroundColor Cyan
@@ -88,3 +91,5 @@ $icon = switch ($r.action) {
 Save-Snapshot -Path $statePath -Delta $delta | Out-Null
 Write-Host ""
 Write-Host ("Saved: {0}" -f $statePath) -ForegroundColor DarkGray
+
+exit $exitCode

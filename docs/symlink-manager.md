@@ -33,17 +33,17 @@ The manager probes the **actual state** at the target, compares with desired, an
 |---|---|---|---|
 | `symlink` | `missing` | n/a | `create` |
 | `symlink` | `symlink` | yes | `noop` |
-| `symlink` | `symlink` | no | `replace` (skipped, requires `--force`) |
-| `symlink` | `broken-symlink` | n/a | `replace` (skipped, requires `--force`) |
-| `symlink` | `file` | n/a | `conflict` (skipped, requires `--force`) |
-| `symlink` | `directory` | n/a | `conflict` (skipped, requires `--force`) |
+| `symlink` | `symlink` | no | `replace` (with `-Force`; skipped otherwise) |
+| `symlink` | `broken-symlink` | n/a | `replace` (with `-Force`; skipped otherwise) |
+| `symlink` | `file` | n/a | `conflict` (with `-Force`; skipped otherwise) |
+| `symlink` | `directory` | n/a | `conflict` (with `-Force`; skipped otherwise) |
 | `missing` | `missing` | n/a | `noop` |
 | `missing` | `symlink` | n/a | `drop` (remove symlink) |
 | `missing` | `broken-symlink` | n/a | `drop` (remove broken symlink) |
 | `missing` | `file` | n/a | `drop` (remove real file) |
 | `missing` | `directory` | n/a | `drop` (remove real directory) |
 
-Actions `create` and `drop` run automatically. `replace` and `conflict` are skipped (require `--force`, not yet implemented).
+Actions `create` and `drop` run automatically. `replace` and `conflict` are skipped unless `-Force` is passed; with `-Force` they remove the existing target and create the desired link. `-WhatIf` previews the run without changing anything.
 
 ## Why `noop` is safe for active programs
 
@@ -64,7 +64,7 @@ if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
 }
 ```
 
-`Get-Item.Delete()` on a symlink removes the link without following it. The source directory and its files are untouched.
+`Get-Item.Delete()` on a symlink removes the link without following it. The source directory and its files are untouched. The same reparse-point-safe removal (`Remove-SafeTarget`) is used by `drop`, and by `replace`/`conflict` with `-Force`, so a drifted link is unlinked without touching its old target.
 
 For a real file/dir at the target, `drop` falls back to `Remove-Item -Recurse -Force`. The user's real data IS removed — this is the intent of `enabled: false`.
 
@@ -141,8 +141,21 @@ Saved automatically as a side effect of every `plan`, `apply`, and `snapshot` ac
 # Direct CLI:
 pwsh -File .\src\modules\symlink-manager.ps1 -action plan
 pwsh -File .\src\modules\symlink-manager.ps1 -action apply
+pwsh -File .\src\modules\symlink-manager.ps1 -action apply -Force
+pwsh -File .\src\modules\symlink-manager.ps1 -action apply -WhatIf
 pwsh -File .\src\modules\symlink-manager.ps1 -action snapshot
 ```
+
+## Exit codes
+
+- `plan` and `snapshot` exit `0`.
+- `apply` exits `0` only when the desired state was reached for every processed
+  link: `noop`, skipped `already correct`, `created`, `replaced`, `resolved` and
+  `removed` all count as success.
+- `apply` exits `1` if any link `failed` or if any link was skipped because it
+  still requires `-Force` (drift/conflict).
+- `apply -WhatIf` (preview) exits `0`: nothing was touched, so a skipped
+  preview is not reported as a failure.
 
 ## Components
 
@@ -187,7 +200,6 @@ pwsh -File .\src\modules\symlink-manager.ps1 -action snapshot
 
 ## Future work
 
-- `--force` flag to apply `replace` and `conflict` actions
 - `isolate` method state probing (currently skipped; EqualizerAPO handled manually)
 - Backward diff (compare current snapshot to previous)
 - CI hook: exit 1 on drift detected

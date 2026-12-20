@@ -70,8 +70,13 @@ Describe "State.ps1" {
 
         It "broken symlink: returns kind=broken-symlink" {
             $src = Join-Path $script:TestDir "nonexistent.txt"
+            $target = Join-Path $script:TestDir "temporary-target.txt"
             $dst = Join-Path $script:TestDir "broken.lnk"
-            New-Item -ItemType SymbolicLink -Path $dst -Value $src -Force | Out-Null
+            # Windows PowerShell 5.1 refuses to create a link to a missing
+            # target, so link to a real file and then delete the target.
+            "x" | Out-File -FilePath $target -Encoding utf8
+            New-Item -ItemType SymbolicLink -Path $dst -Value $target -Force -ErrorAction Stop | Out-Null
+            Remove-Item -LiteralPath $target -Force -ErrorAction Stop
 
             $result = Get-SymlinkSubState -From $src -To $dst
             $result.kind | Should -Be 'broken-symlink'
@@ -236,6 +241,91 @@ Describe "State.ps1" {
             Test-Path $dst | Should -Be $false
             # Source directory must NOT be touched
             Test-Path (Join-Path $src "f.txt") | Should -Be $true
+        }
+    }
+
+    Context "Invoke-SafeAction replace" {
+        It "replace with -Force unlinks a drifted file symlink without deleting the old target" {
+            $oldSrc = Join-Path $script:TestDir "old-src.txt"
+            $newSrc = Join-Path $script:TestDir "new-src.txt"
+            $dst = Join-Path $script:TestDir "drifted-file-link.txt"
+            "old" | Out-File -FilePath $oldSrc -Encoding utf8
+            "new" | Out-File -FilePath $newSrc -Encoding utf8
+            New-Item -ItemType SymbolicLink -Path $dst -Value $oldSrc -Force -ErrorAction Stop | Out-Null
+
+            $entry = [PSCustomObject]@{
+                name      = "ReplaceFileLink"
+                method    = "symlink"
+                subentries = @(
+                    [PSCustomObject]@{
+                        from  = $newSrc
+                        to    = $dst
+                        state = Get-SymlinkSubState -From $newSrc -To $dst
+                        action = 'replace'
+                    }
+                )
+            }
+            $results = Invoke-SafeAction -EntryState $entry -Force
+
+            $results[0].status | Should -Be 'replaced'
+            $results[0].note   | Should -Be 'SymbolicLink'
+            # The old target (a file) must survive: only the symlink was removed.
+            Test-Path -LiteralPath $oldSrc | Should -BeTrue
+            (Get-Content -LiteralPath $oldSrc -Raw).Trim() | Should -Be 'old'
+            (Get-Content -LiteralPath $dst -Raw).Trim() | Should -Be 'new'
+            Test-Path -LiteralPath $newSrc | Should -BeTrue
+        }
+    }
+
+    Context "Get-ReconcileOutcome" {
+        It "returns 0 for empty results" {
+            Get-ReconcileOutcome -Results @() | Should -Be 0
+        }
+
+        It "returns 0 for successful and already-correct results" {
+            $results = @(
+                [PSCustomObject]@{ status = 'created';  note = 'Junction' }
+                [PSCustomObject]@{ status = 'replaced'; note = 'Junction' }
+                [PSCustomObject]@{ status = 'resolved'; note = 'Junction' }
+                [PSCustomObject]@{ status = 'removed';  note = $null }
+                [PSCustomObject]@{ status = 'skipped';  note = 'already correct' }
+            )
+            Get-ReconcileOutcome -Results $results | Should -Be 0
+        }
+
+        It "returns 0 for a single non-noop success" {
+            $results = @([PSCustomObject]@{ status = 'created'; note = 'Junction' })
+            Get-ReconcileOutcome -Results $results | Should -Be 0
+        }
+
+        It "returns 1 for a failed result" {
+            $results = @([PSCustomObject]@{ status = 'failed'; note = 'source does not exist' })
+            Get-ReconcileOutcome -Results $results | Should -Be 1
+        }
+
+        It "returns 1 for a skip that still needs -Force" {
+            $drift = @([PSCustomObject]@{ status = 'skipped'; note = 'drift, --force required' })
+            $conflict = @([PSCustomObject]@{ status = 'skipped'; note = 'target is regular file/dir, --force required' })
+            Get-ReconcileOutcome -Results $drift | Should -Be 1
+            Get-ReconcileOutcome -Results $conflict | Should -Be 1
+        }
+
+        It "returns 1 when a manifest step failed" {
+            $steps = @([PSCustomObject]@{ Status = 'failed'; Note = 'robocopy exit 8' })
+            Get-ReconcileOutcome -Results @() -StepResults $steps | Should -Be 1
+        }
+
+        It "does not fail on skipped manifest sandbox steps" {
+            $steps = @([PSCustomObject]@{ Status = 'skipped'; Note = 'sandbox: registry writes disabled' })
+            Get-ReconcileOutcome -Results @() -StepResults $steps | Should -Be 0
+        }
+
+        It "returns 0 under WhatIf even with unresolved or failed results" {
+            $results = @(
+                [PSCustomObject]@{ status = 'failed';  note = 'x' }
+                [PSCustomObject]@{ status = 'skipped'; note = 'drift, --force required' }
+            )
+            Get-ReconcileOutcome -Results $results -WhatIf | Should -Be 0
         }
     }
 

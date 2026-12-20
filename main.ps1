@@ -78,8 +78,14 @@ if ($Module) {
             Write-Error "Invalid action '$SubAction' for service '$Name'. Valid: $($modules[$serviceKey].Actions -join ', ')"
             exit 1
         }
+        $global:LASTEXITCODE = 0
         & $modules[$serviceKey].Path $SubAction -Force:$Force
-        exit 0
+        $exitCode = $LASTEXITCODE
+        if ($null -eq $exitCode) { $exitCode = 0 }
+        # Set the host exit code too: when main is dot-sourced (tests), `exit`
+        # only leaves the dot-sourced script and the process would exit 0.
+        $Host.SetShouldExit($exitCode)
+        exit $exitCode
     }
 
     # --- Direct module routing: winos <module> <action> ---
@@ -111,8 +117,14 @@ if ($Module) {
         Write-Error "Invalid action '$Name' for '$Module'. Valid: $($validActions[$moduleKey] -join ', ')"
         exit 1
     }
+    $global:LASTEXITCODE = 0
     & $modules[$moduleKey].Path $Name -Force:$Force
-    exit 0
+    $exitCode = $LASTEXITCODE
+    if ($null -eq $exitCode) { $exitCode = 0 }
+    # Set the host exit code too: when main is dot-sourced (tests), `exit`
+    # only leaves the dot-sourced script and the process would exit 0.
+    $Host.SetShouldExit($exitCode)
+    exit $exitCode
 }
 
 # No args → interactive menu (existing code follows)

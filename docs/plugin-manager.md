@@ -48,9 +48,9 @@ All destructive actions support `-WhatIf` and `-Confirm`.
 |------------------|------------------------|-----------------------------------------------------|
 | `true`           | `missing`              | `create`                                            |
 | `true`           | `symlink`, matches     | `noop`                                              |
-| `true`           | `symlink`, drift       | `replace` (skipped, requires `--Force`)             |
-| `true`           | `broken-symlink`       | `replace` (skipped, requires `--Force`)             |
-| `true`           | `file` / `directory`   | `conflict` (skipped, requires `--Force`)            |
+| `true`           | `symlink`, drift       | `replace` (with `-Force`; skipped otherwise)        |
+| `true`           | `broken-symlink`       | `replace` (with `-Force`; skipped otherwise)        |
+| `true`           | `file` / `directory`   | `conflict` (with `-Force`; skipped otherwise)       |
 | `false`          | `missing`              | `noop`                                              |
 | `false`          | `symlink` (any kind)   | `drop` — removes the link, NOT the source          |
 | `false`          | `file` / `directory`   | `drop` — explicit remove (deletes content)          |
@@ -59,6 +59,23 @@ All destructive actions support `-WhatIf` and `-Confirm`.
 point), `$item.Delete()` removes just the link and leaves the source intact.
 When the target is a regular file or directory, `Remove-Item -Recurse -Force`
 is used (this is the user's intent when `link: false` on a non-link target).
+The same reparse-point-safe removal (`Remove-SafeTarget`) is used by
+`replace`/`conflict` with `-Force`, so a drifted link is unlinked without
+touching the contents of its old target.
+
+## Exit codes
+
+- `apply` and `revert` exit `0` only when the desired state was reached for
+  every processed link: `noop`, skipped `already correct`, `created`,
+  `replaced`, `resolved` and `removed` count as success.
+- `apply`/`revert` exit `1` if any link `failed`, if any link was skipped
+  because it still requires `-Force` (drift/conflict), or if any manifest step
+  (`Copy`/`Registry`/`Process`) has `Status = 'failed'`. Sandbox-skipped
+  manifest steps are not errors.
+- `-WhatIf` previews (`apply`/`revert -WhatIf`) exit `0`: nothing was touched.
+- `verify` exits `1` when problems are found, `0` otherwise. `status` exits `1`
+  only when the baseline snapshot is unreadable. `plan`, `snapshot` and `adopt`
+  exit `0`.
 
 ## Why junction (not symlink)
 
@@ -311,6 +328,7 @@ but not emitted by `adopt`.
 # Direct CLI:
 pwsh -File ./src/modules/plugin-manager.ps1 -action plan
 pwsh -File ./src/modules/plugin-manager.ps1 -action apply
+pwsh -File ./src/modules/plugin-manager.ps1 -action apply -Force
 pwsh -File ./src/modules/plugin-manager.ps1 -action revert -WhatIf
 pwsh -File ./src/modules/plugin-manager.ps1 -action adopt -Confirm:$false
 pwsh -File ./src/modules/plugin-manager.ps1 -action snapshot

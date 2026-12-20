@@ -199,6 +199,59 @@ function Compare-State {
     $EntryState
 }
 
+# Remove-SafeTarget -- Remove a target without following a reparse point.
+#
+# A junction or symlink (file or directory) is deleted as a link only: calling
+# Delete() on the reparse point removes the entry itself and never touches the
+# contents of its target. A regular file or directory is removed explicitly.
+function Remove-SafeTarget {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [string]$Path
+    )
+
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if ($item -and ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+        $item.Delete()
+    } else {
+        Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop
+    }
+}
+
+# Get-ReconcileOutcome -- Compute the process exit code for a reconcile run.
+#
+# Results:     link reconciliation results from Invoke-SafeAction. A failed
+#              result, or a skipped result other than 'already correct'
+#              (drift/conflict still waiting for -Force), is a failure.
+# StepResults: optional manifest step results (Copy/Registry/Process). Only a
+#              failed step is an error; skipped steps (sandbox, WhatIf, an
+#              optional missing file) are not failures.
+# WhatIf:      a preview touched nothing, so it must not report a false
+#              non-zero exit code.
+function Get-ReconcileOutcome {
+    [CmdletBinding()]
+    param(
+        [AllowNull()] [object[]]$Results = @(),
+        [AllowNull()] [object[]]$StepResults = @(),
+        [switch]$WhatIf
+    )
+
+    if ($WhatIf) { return 0 }
+
+    foreach ($r in @($Results)) {
+        if ($null -eq $r) { continue }
+        if ($r.status -eq 'failed') { return 1 }
+        if ($r.status -eq 'skipped' -and $r.note -ne 'already correct') { return 1 }
+    }
+
+    foreach ($s in @($StepResults)) {
+        if ($null -eq $s) { continue }
+        if ($s.Status -eq 'failed') { return 1 }
+    }
+
+    return 0
+}
+
 # Invoke-SafeAction -- Apply safe (or forced) actions for symlink entries.
 #
 # Without -Force: skip replace and conflict (safe mode).
@@ -284,7 +337,7 @@ function Invoke-SafeAction {
                 }
                 if ($Force -and $PSCmdlet.ShouldProcess($sub.to, "Force-replace link to $($sub.from)")) {
                     try {
-                        Remove-Item -LiteralPath $sub.to -Recurse -Force
+                        Remove-SafeTarget -Path $sub.to
                         $parent = Split-Path -Parent $sub.to
                         if (-not (Test-Path $parent)) {
                             New-Item -ItemType Directory -Path $parent -Force | Out-Null
@@ -324,14 +377,7 @@ function Invoke-SafeAction {
             'drop' {
                 if ($PSCmdlet.ShouldProcess($sub.to, "Remove (link=false)")) {
                     try {
-                        $item = Get-Item -LiteralPath $sub.to -Force -ErrorAction SilentlyContinue
-                        if ($item -and ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
-                            # Junction or symlink: remove just the link, do not follow
-                            $item.Delete()
-                        } else {
-                            # Regular file/dir: explicit remove
-                            Remove-Item -LiteralPath $sub.to -Recurse -Force
-                        }
+                        Remove-SafeTarget -Path $sub.to
                         $results += [PSCustomObject]@{
                             action = 'drop'
                             from   = $sub.from
@@ -353,7 +399,7 @@ function Invoke-SafeAction {
             'conflict' {
                 if ($Force -and $PSCmdlet.ShouldProcess($sub.to, "Force-overwrite with link to $($sub.from)")) {
                     try {
-                        Remove-Item -LiteralPath $sub.to -Recurse -Force
+                        Remove-SafeTarget -Path $sub.to
                         $parent = Split-Path -Parent $sub.to
                         if (-not (Test-Path $parent)) {
                             New-Item -ItemType Directory -Path $parent -Force | Out-Null

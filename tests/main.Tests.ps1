@@ -65,6 +65,7 @@ Describe "main.ps1 entry point" {
         @'
 param([string]$action)
 Add-Content -LiteralPath $env:WINOS_MAIN_TEST_LOG -Value "Config Persistence|$action"
+if ($env:WINOS_MAIN_TEST_FAIL) { exit 1 }
 '@ | Set-Content -LiteralPath $script:SymlinkStub -Encoding utf8
 
         @'
@@ -84,6 +85,7 @@ Add-Content -LiteralPath $env:WINOS_MAIN_TEST_LOG -Value "Essentials|$action"
         @'
 param([string]$action)
 Add-Content -LiteralPath $env:WINOS_MAIN_TEST_LOG -Value "OpenCode Serve|$action"
+if ($env:WINOS_MAIN_TEST_FAIL) { exit 1 }
 '@ | Set-Content -LiteralPath $script:OpenCodeServeStub -Encoding utf8
 
         @'
@@ -224,6 +226,50 @@ try {
         $result.ExitCode | Should -Be 0
         (Get-Content -LiteralPath $script:InvocationLog -Raw).Trim() |
             Should -Be "Plugin Deployment|revert"
+    }
+
+    It "returns 0 from plugin-manager verify when the module succeeds" {
+        $result = Invoke-MainUnderTest -CliArguments @("plugin-manager", "verify")
+
+        $result.ExitCode | Should -Be 0
+        (Get-Content -LiteralPath $script:InvocationLog -Raw).Trim() |
+            Should -Be "Plugin Deployment|verify"
+    }
+
+    It "propagates a non-zero module exit code from direct routing" {
+        $env:WINOS_MAIN_TEST_FAIL = "1"
+        try {
+            $result = Invoke-MainUnderTest -CliArguments @("plugin-manager", "verify")
+            $result.ExitCode | Should -Be 1
+            (Get-Content -LiteralPath $script:InvocationLog -Raw).Trim() |
+                Should -Be "Plugin Deployment|verify"
+        } finally {
+            Remove-Item Env:\WINOS_MAIN_TEST_FAIL -ErrorAction SilentlyContinue
+        }
+    }
+
+    It "propagates a non-zero symlink-manager exit code from direct routing" {
+        $env:WINOS_MAIN_TEST_FAIL = "1"
+        try {
+            $result = Invoke-MainUnderTest -CliArguments @("symlink-manager", "apply")
+            $result.ExitCode | Should -Be 1
+            (Get-Content -LiteralPath $script:InvocationLog -Raw).Trim() |
+                Should -Be "Config Persistence|apply"
+        } finally {
+            Remove-Item Env:\WINOS_MAIN_TEST_FAIL -ErrorAction SilentlyContinue
+        }
+    }
+
+    It "propagates a non-zero module exit code from service routing" {
+        $env:WINOS_MAIN_TEST_FAIL = "1"
+        try {
+            $result = Invoke-MainUnderTest -CliArguments @("service", "opencode-serve", "status")
+            $result.ExitCode | Should -Be 1
+            (Get-Content -LiteralPath $script:InvocationLog -Raw).Trim() |
+                Should -Be "OpenCode Serve|status"
+        } finally {
+            Remove-Item Env:\WINOS_MAIN_TEST_FAIL -ErrorAction SilentlyContinue
+        }
     }
 
     It "rejects an invalid plugin-manager action" {
