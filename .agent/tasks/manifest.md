@@ -101,6 +101,21 @@ W-серия слияния идёт линейно по фазам 0 → 1 → 
 
 **Что сделано.** `scripts/update-zapretcontrol.ps1` (оба манифеста за вызов; ассет — из текущего url каждого файла) + `.gitea/workflows/update-zapretcontrol.yml` по образцу kvrt (pwsh из devshell `ci`, без jq). `zapretcontrol*` остаются в case-исключении `auto-update.yml` — один владелец манифеста (dedicated workflow), шапка объясняет причину: version из тега релиза, hash из digest ассета. Манифесты переведены на 2.0.0 скриптом; `extract_dir` проверен в обоих zip-ах 2.0.0. `check-hashes.sh` → `zapretcontrol ok`, `zapretcontrol6 ok` (rc=0). Pester: `tests/update-zapretcontrol.Tests.ps1` — 7 тестов на фикстурах релиза, без сети (тег → version, свой ассет на манифест, digest → hash, провал без digest и без ассета, `-WhatIf`). `test.ps1` в этой Linux-песочнице: 178 failed / 166 passed — падения средовые (`/winos-*.txt` permission denied, null `Path` из Windows-переменных, пустой вывод подпроцессов); тесты `zapretcontrol` не упоминают, `src/` не тронут.
 
+## Лейн symlink-safety — аудит симлинк-менеджера (2026-12-20)
+
+**Происхождение:** аудит `symlink-manager`/`plugin-manager` на vetymae (Windows PowerShell 5.1 + pwsh 7).
+**База:** origin/master `7a31e97`, ветка `agent/symlink-safety`.
+
+| ID | Задача | Статус |
+|---|---|---|
+| **SS-A** | Счётчики итога `@(...).Count` для одиночных результатов PS 5.1 (`symlink-manager`, `plugin-manager`, adopt) | ✅ completed |
+| **SS-B** | Exit-контракт apply/revert + `Get-ReconcileOutcome`, проброс кода в `main.ps1` | ✅ completed |
+| **SS-C** | Фикстуры dangling symlink/junction под PS 5.1 (создать цель, затем удалить; `-ErrorAction Stop`) | ✅ completed |
+| **SS-D** | `Remove-SafeTarget` для drop/replace/conflict без обхода ReparsePoint + Pester-тесты | ✅ completed |
+| **SS-E** | Синхронизация `docs/symlink-manager.md`, `docs/plugin-manager.md`, `README.md` | ✅ completed |
+
+**Проверка:** парсер PowerShell — 0 ошибок; на Linux пройдены helper-тесты и доступные кроссплатформенные тесты; Windows-прогон (PowerShell 5.1 + pwsh 7) — на директоре (vetymae).
+
 ## Архив
 
 | ID | Задача | Статус |

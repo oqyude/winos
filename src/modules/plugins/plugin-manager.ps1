@@ -113,18 +113,19 @@ function Invoke-Reconcile {
         $results += $entryResults
     }
 
-    $created  = ($results | Where-Object { $_.status -eq 'created'  }).Count
-    $replaced = ($results | Where-Object { $_.status -eq 'replaced' }).Count
-    $resolved = ($results | Where-Object { $_.status -eq 'resolved' }).Count
-    $removed  = ($results | Where-Object { $_.status -eq 'removed'  }).Count
-    $skipped  = ($results | Where-Object { $_.status -eq 'skipped'  }).Count
-    $failed   = ($results | Where-Object { $_.status -eq 'failed'   }).Count
+    $created  = @($results | Where-Object { $_.status -eq 'created'  }).Count
+    $replaced = @($results | Where-Object { $_.status -eq 'replaced' }).Count
+    $resolved = @($results | Where-Object { $_.status -eq 'resolved' }).Count
+    $removed  = @($results | Where-Object { $_.status -eq 'removed'  }).Count
+    $skipped  = @($results | Where-Object { $_.status -eq 'skipped'  }).Count
+    $failed   = @($results | Where-Object { $_.status -eq 'failed'   }).Count
 
     Write-Host ""
     Write-Host ("Created: {0}  Replaced: {1}  Resolved: {2}  Removed: {3}  Skipped: {4}  Failed: {5}" -f $created, $replaced, $resolved, $removed, $skipped, $failed) -ForegroundColor Cyan
 
     Save-Snapshot -Path $snapshotFile -Delta $Delta | Out-Null
     Write-Host ("Saved: {0}" -f $snapshotFile) -ForegroundColor DarkGray
+    return $results
 }
 
 # Print-StepResult -- Format and color-print a method's result object.
@@ -187,11 +188,13 @@ function Invoke-ManifestEnable {
     # Manifest-relative paths resolve against the plugin's own folder.
     $pluginDir = Join-Path $pluginRoot $Entry.name
 
+    $results = @()
     $hasWork = $false
     foreach ($c in (Get-ManifestCopySteps -Manifest $Manifest -BaseDir $pluginDir)) {
         $hasWork = $true
         $r = Invoke-CopyTree -From $c.From -To $c.To
         Print-StepResult -Action 'copy' -Result $r
+        $results += $r
     }
 
     $regSteps = Get-ManifestRegistrySteps -Manifest $Manifest -Action 'enable' -BaseDir $pluginDir
@@ -200,17 +203,20 @@ function Invoke-ManifestEnable {
         # Registry imports would write to the live hive. There is no sandboxed
         # registry to redirect into, so the step is reported and skipped.
         if (Test-SandboxActive) {
-            Print-StepResult -Action 'reg-enable' -Result (New-SandboxSkipResult `
+            $skip = New-SandboxSkipResult `
                 -Reason 'sandbox: registry writes disabled' `
-                -Paths @($regSteps | ForEach-Object { $_.RegFile }))
+                -Paths @($regSteps | ForEach-Object { $_.RegFile })
+            Print-StepResult -Action 'reg-enable' -Result $skip
+            $results += $skip
         } else {
             foreach ($s in $regSteps) {
                 $r = Import-RegistryFile -Path $s.RegFile
                 Print-StepResult -Action 'reg-enable' -Result $r
+                $results += $r
             }
         }
     }
-    return $hasWork
+    return [PSCustomObject]@{ HasWork = $hasWork; Results = $results }
 }
 
 # Invoke-ManifestDisable -- For one entry with a manifest, run disable steps.
@@ -224,22 +230,26 @@ function Invoke-ManifestDisable {
 
     $pluginDir = Join-Path $pluginRoot $Entry.name
 
+    $results = @()
     $hasWork = $false
     $regSteps = Get-ManifestRegistrySteps -Manifest $Manifest -Action 'disable' -BaseDir $pluginDir
     if (@($regSteps).Count -gt 0) {
         $hasWork = $true
         if (Test-SandboxActive) {
-            Print-StepResult -Action 'reg-disable' -Result (New-SandboxSkipResult `
+            $skip = New-SandboxSkipResult `
                 -Reason 'sandbox: registry writes disabled' `
-                -Paths @($regSteps | ForEach-Object { $_.RegFile }))
+                -Paths @($regSteps | ForEach-Object { $_.RegFile })
+            Print-StepResult -Action 'reg-disable' -Result $skip
+            $results += $skip
         } else {
             foreach ($s in $regSteps) {
                 $r = Import-RegistryFile -Path $s.RegFile
                 Print-StepResult -Action 'reg-disable' -Result $r
+                $results += $r
             }
         }
     }
-    return $hasWork
+    return [PSCustomObject]@{ HasWork = $hasWork; Results = $results }
 }
 
 # Invoke-ManifestProcessSteps -- Run beforeRevert process steps for one manifest.
@@ -251,23 +261,29 @@ function Invoke-ManifestProcessSteps {
     )
     $pluginDir = Join-Path $pluginRoot $Entry.name
 
+    $results = @()
     $procSteps = Get-ManifestProcessSteps -Manifest $Manifest -Trigger 'beforeRevert' -BaseDir $pluginDir
-    if (@($procSteps).Count -eq 0) { return $false }
+    if (@($procSteps).Count -eq 0) {
+        return [PSCustomObject]@{ HasWork = $false; Results = $results }
+    }
 
     # Vendor kill scripts act on the live install. Running them from a sandbox
     # run would terminate real processes, so the step is reported and skipped.
     if (Test-SandboxActive) {
-        Print-StepResult -Action 'process' -Result (New-SandboxSkipResult `
+        $skip = New-SandboxSkipResult `
             -Reason 'sandbox: process scripts disabled' `
-            -Paths @($procSteps | ForEach-Object { $_.Script }))
-        return $true
+            -Paths @($procSteps | ForEach-Object { $_.Script })
+        Print-StepResult -Action 'process' -Result $skip
+        $results += $skip
+        return [PSCustomObject]@{ HasWork = $true; Results = $results }
     }
 
     foreach ($s in $procSteps) {
         $r = Invoke-ProcessScript -ScriptPath $s.Script -WorkDir $pluginDir
         Print-StepResult -Action 'process' -Result $r
+        $results += $r
     }
-    return $true
+    return [PSCustomObject]@{ HasWork = $true; Results = $results }
 }
 
 # Resolve-EntryMappings -- Fill in an entry's link mappings.
@@ -320,6 +336,7 @@ $state = Read-PluginDeploymentState -Path $stateFile
 $entries = Get-EnabledPlugins -State $state
 $entries = Resolve-EntryMappings -EntryList $entries
 
+$exitCode = 0
 switch ($action) {
     "verify" {
         # Pre-flight for whatever apply or revert is about to do. Reads only.
@@ -361,22 +378,25 @@ switch ($action) {
         Write-Host "  Plugin Deployment :: apply" -ForegroundColor Cyan
         Write-Host "  $('-' * 32)"          -ForegroundColor DarkGray
         $delta = Build-Delta -EntryList $entries
-        Invoke-Reconcile -Delta $delta -Force:$Force
+        $reconcileResults = @(Invoke-Reconcile -Delta $delta -Force:$Force)
 
         # Manifest steps: run after links for enable, or alongside drops for disable.
+        $stepResults = @()
         foreach ($entry in $entries) {
             $manifest = Get-PluginManifest -Name $entry.name -ManifestDir $manifestDir
             if ($null -eq $manifest) { continue }
             if ($entry.link) {
-                if (Invoke-ManifestEnable -Manifest $manifest -Entry $entry) {
-                    Write-Host ""
-                }
+                $outcome = Invoke-ManifestEnable -Manifest $manifest -Entry $entry
             } else {
-                if (Invoke-ManifestDisable -Manifest $manifest -Entry $entry) {
-                    Write-Host ""
-                }
+                $outcome = Invoke-ManifestDisable -Manifest $manifest -Entry $entry
             }
+            if ($outcome.HasWork) {
+                Write-Host ""
+            }
+            $stepResults += @($outcome.Results)
         }
+        $exitCode = Get-ReconcileOutcome -Results $reconcileResults -StepResults $stepResults -WhatIf:$WhatIfPreference
+        exit $exitCode
     }
     "revert" {
         Write-Host ""
@@ -396,26 +416,35 @@ switch ($action) {
             }
         }
 
+        $stepResults = @()
+
         # Process steps first (so files are not locked when we drop links).
         foreach ($entry in $revertEntries) {
             $manifest = Get-PluginManifest -Name $entry.name -ManifestDir $manifestDir
             if ($null -eq $manifest) { continue }
-            if (Invoke-ManifestProcessSteps -Manifest $manifest -Entry $entry) {
+            $outcome = Invoke-ManifestProcessSteps -Manifest $manifest -Entry $entry
+            if ($outcome.HasWork) {
                 Write-Host ""
             }
+            $stepResults += @($outcome.Results)
         }
 
         $delta = Build-Delta -EntryList $revertEntries
-        Invoke-Reconcile -Delta $delta -Force:$Force
+        $reconcileResults = @(Invoke-Reconcile -Delta $delta -Force:$Force)
 
         # Reg-disable after link drop.
         foreach ($entry in $revertEntries) {
             $manifest = Get-PluginManifest -Name $entry.name -ManifestDir $manifestDir
             if ($null -eq $manifest) { continue }
-            if (Invoke-ManifestDisable -Manifest $manifest -Entry $entry) {
+            $outcome = Invoke-ManifestDisable -Manifest $manifest -Entry $entry
+            if ($outcome.HasWork) {
                 Write-Host ""
             }
+            $stepResults += @($outcome.Results)
         }
+
+        $exitCode = Get-ReconcileOutcome -Results $reconcileResults -StepResults $stepResults -WhatIf:$WhatIfPreference
+        exit $exitCode
     }
     "adopt" {
         Write-Host ""
@@ -424,12 +453,12 @@ switch ($action) {
         if (-not $PSCmdlet.ShouldProcess($stateFile, "Adopt: scan system and overwrite state.json")) {
             # WhatIf mode: still scan and report, but don't write.
             Write-Host "  (WhatIf: scan would happen, no file written)" -ForegroundColor DarkGray
-            return
+            exit 0
         }
         $newState = Invoke-Adopt -PluginRoot $pluginRoot -StateFile $stateFile
-        $linked   = ($newState.plugins | Where-Object { $_.Link }).Count
-        $unlinked = ($newState.plugins | Where-Object { -not $_.Link }).Count
-        Write-Host ("  Discovered {0} plugins; wrote {1}" -f $newState.plugins.Count, $stateFile) -ForegroundColor Green
+        $linked   = @($newState.plugins | Where-Object { $_.Link }).Count
+        $unlinked = @($newState.plugins | Where-Object { -not $_.Link }).Count
+        Write-Host ("  Discovered {0} plugins; wrote {1}" -f @($newState.plugins).Count, $stateFile) -ForegroundColor Green
         Write-Host ("    linked:   {0}" -f $linked)   -ForegroundColor Cyan
         Write-Host ("    unlinked: {0}" -f $unlinked) -ForegroundColor DarkGray
     }
@@ -512,5 +541,5 @@ switch ($action) {
     }
 }
 
-exit 0
+exit $exitCode
 

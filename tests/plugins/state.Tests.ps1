@@ -70,10 +70,13 @@ Describe "State.ps1" {
         }
 
         It "broken junction: returns kind=broken-symlink" {
-            $src = Join-Path $script:TestDir "nonexistent.txt"
+            $src = Join-Path $script:TestDir "broken-target"
             $dst = Join-Path $script:TestDir "broken.jct"
-            # SymbolicLink allows nonexistent source (Junction requires a real dir).
-            New-Item -ItemType SymbolicLink -Path $dst -Value $src -Force | Out-Null
+            # Windows PowerShell 5.1 cannot create a link to a missing target,
+            # so create the junction against a real directory and remove it.
+            New-Item -ItemType Directory -Path $src -Force -ErrorAction Stop | Out-Null
+            New-Item -ItemType Junction -Path $dst -Value $src -Force -ErrorAction Stop | Out-Null
+            Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction Stop
 
             $result = Get-SymlinkSubState -From $src -To $dst
             $result.kind | Should -Be 'broken-symlink'
@@ -534,10 +537,13 @@ Describe "State.ps1" {
         }
 
         It "drops a broken reparse point (link with no source)" {
-            $src = Join-Path $script:TestDir "broken-src.txt"   # never created
+            $src = Join-Path $script:TestDir "broken-src.txt"
             $dst = Join-Path $script:TestDir "broken-link"
-            # Junction requires an existing dir, so use SymbolicLink for the broken case.
-            New-Item -ItemType SymbolicLink -Path $dst -Value $src -Force | Out-Null
+            # Windows PowerShell 5.1 refuses to create a link to a missing
+            # target, so link to a real file, then delete that target.
+            "x" | Out-File -FilePath $src -Encoding utf8
+            New-Item -ItemType SymbolicLink -Path $dst -Value $src -Force -ErrorAction Stop | Out-Null
+            Remove-Item -LiteralPath $src -Force -ErrorAction Stop
 
             $entry = [PSCustomObject]@{
                 name      = "DropBroken"
@@ -557,6 +563,111 @@ Describe "State.ps1" {
 
             $results[0].status | Should -Be 'removed'
             Test-Path $dst | Should -Be $false
+        }
+    }
+
+    Context "Invoke-SafeAction replace and conflict" {
+        It "replace with -Force unlinks a drifted junction without deleting the old target" {
+            $oldTarget = Join-Path $script:TestDir "old-target"
+            $newTarget = Join-Path $script:TestDir "new-target"
+            $dst = Join-Path $script:TestDir "drifted-link"
+            New-Item -ItemType Directory -Path $oldTarget -Force -ErrorAction Stop | Out-Null
+            "sentinel" | Out-File -FilePath (Join-Path $oldTarget "sentinel.txt") -Encoding utf8
+            New-Item -ItemType Directory -Path $newTarget -Force -ErrorAction Stop | Out-Null
+            "fresh" | Out-File -FilePath (Join-Path $newTarget "fresh.txt") -Encoding utf8
+            New-Item -ItemType Junction -Path $dst -Value $oldTarget -Force -ErrorAction Stop | Out-Null
+
+            try {
+                $entry = [PSCustomObject]@{
+                    name      = "DriftedJunction"
+                    method    = "symlink"
+                    subentries = @(
+                        [PSCustomObject]@{
+                            from  = $newTarget
+                            to    = $dst
+                            state = Get-SymlinkSubState -From $newTarget -To $dst
+                            action = 'replace'
+                        }
+                    )
+                }
+                $results = Invoke-SafeAction -EntryState $entry -Force
+
+                $results[0].status | Should -Be 'replaced'
+                $results[0].note   | Should -Be 'Junction'
+                # Old target contents must survive: only the junction is removed.
+                Test-Path -LiteralPath (Join-Path $oldTarget "sentinel.txt") | Should -BeTrue
+                Test-Path -LiteralPath (Join-Path $newTarget "fresh.txt") | Should -BeTrue
+                Test-Path -LiteralPath (Join-Path $dst "fresh.txt") | Should -BeTrue
+                (Get-Item -LiteralPath $dst -Force).LinkType | Should -Be 'Junction'
+            } finally {
+                cmd /c rmdir "$dst" 2>&1 | Out-Null
+            }
+        }
+
+        It "conflict with -Force replaces a conflicting directory but keeps its source intact" {
+            $src = Join-Path $script:TestDir "conflict-dir-src"
+            $dst = Join-Path $script:TestDir "conflict-dir-dst"
+            New-Item -ItemType Directory -Path $src -Force -ErrorAction Stop | Out-Null
+            "source" | Out-File -FilePath (Join-Path $src "source.txt") -Encoding utf8
+            New-Item -ItemType Directory -Path $dst -Force -ErrorAction Stop | Out-Null
+            "conflict" | Out-File -FilePath (Join-Path $dst "conflict.txt") -Encoding utf8
+
+            try {
+                $entry = [PSCustomObject]@{
+                    name      = "ConflictDir"
+                    method    = "symlink"
+                    subentries = @(
+                        [PSCustomObject]@{
+                            from  = $src
+                            to    = $dst
+                            state = Get-SymlinkSubState -From $src -To $dst
+                            action = 'conflict'
+                        }
+                    )
+                }
+                $results = Invoke-SafeAction -EntryState $entry -Force
+
+                $results[0].status | Should -Be 'resolved'
+                $results[0].note   | Should -Be 'Junction'
+                Test-Path -LiteralPath (Join-Path $dst "conflict.txt") | Should -BeFalse
+                Test-Path -LiteralPath (Join-Path $dst "source.txt") | Should -BeTrue
+                Test-Path -LiteralPath (Join-Path $src "source.txt") | Should -BeTrue
+                (Get-Item -LiteralPath $dst -Force).LinkType | Should -Be 'Junction'
+            } finally {
+                cmd /c rmdir "$dst" 2>&1 | Out-Null
+            }
+        }
+
+        It "conflict with -Force replaces a conflicting file but keeps its source intact" {
+            $src = Join-Path $script:TestDir "conflict-file-src"
+            $dst = Join-Path $script:TestDir "conflict-file-dst"
+            New-Item -ItemType Directory -Path $src -Force -ErrorAction Stop | Out-Null
+            "source" | Out-File -FilePath (Join-Path $src "source.txt") -Encoding utf8
+            "conflict" | Out-File -FilePath $dst -Encoding utf8
+
+            try {
+                $entry = [PSCustomObject]@{
+                    name      = "ConflictFile"
+                    method    = "symlink"
+                    subentries = @(
+                        [PSCustomObject]@{
+                            from  = $src
+                            to    = $dst
+                            state = Get-SymlinkSubState -From $src -To $dst
+                            action = 'conflict'
+                        }
+                    )
+                }
+                $results = Invoke-SafeAction -EntryState $entry -Force
+
+                $results[0].status | Should -Be 'resolved'
+                $results[0].note   | Should -Be 'Junction'
+                Test-Path -LiteralPath (Join-Path $dst "source.txt") | Should -BeTrue
+                Test-Path -LiteralPath (Join-Path $src "source.txt") | Should -BeTrue
+                (Get-Item -LiteralPath $dst -Force).LinkType | Should -Be 'Junction'
+            } finally {
+                cmd /c rmdir "$dst" 2>&1 | Out-Null
+            }
         }
     }
 

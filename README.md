@@ -77,6 +77,10 @@ winos service herdr-serve status
 | `-WhatIf` | interactive menu | preview only. The menu offers it before every destructive verb. On the command line, preview the equivalent verb first (`plan`, `status`) |
 | `--help`, `--version` | `main.ps1` | usage and version |
 
+`winos <module> <action>` propagates the module's exit code: `apply`/`revert`
+exit `1` when a link failed or still requires `-Force` (drift/conflict), and
+`verify` exits `1` when problems are found.
+
 ### Destructive verbs
 
 `revert`, `adopt`, `uninstall` and `remove` change system state. In the
