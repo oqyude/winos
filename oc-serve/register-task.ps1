@@ -36,7 +36,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-if ([Console]::IsOutputRedirected) { try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { } }
+if ([Console]::IsOutputRedirected) { try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { Write-Verbose "Output encoding not changed: $($_.Exception.Message)" } }
 
 function Assert-Admin {
     $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()

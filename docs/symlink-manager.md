@@ -88,11 +88,11 @@ Variables expanded in `Resolve-EntryPath` via `$ExecutionContext.InvokeCommand.E
 
 | Variable | Source | Example |
 |---|---|---|
-| `$persist` | `vars.ps1` | `C:\Users\oqyude\Storage\persist` |
-| `$storage` | `vars.ps1` | `C:\Users\oqyude\Storage` |
-| `$env:USERPROFILE` | PowerShell | `C:\Users\oqyude` |
-| `$env:APPDATA` | PowerShell | `C:\Users\oqyude\AppData\Roaming` |
-| `$env:LOCALAPPDATA` | PowerShell | `C:\Users\oqyude\AppData\Local` |
+| `$persist` | `vars.ps1` | `C:\Users\<user>\Storage\persist` |
+| `$storage` | `vars.ps1` | `C:\Users\<user>\Storage` |
+| `$env:USERPROFILE` | PowerShell | `C:\Users\<user>` |
+| `$env:APPDATA` | PowerShell | `C:\Users\<user>\AppData\Roaming` |
+| `$env:LOCALAPPDATA` | PowerShell | `C:\Users\<user>\AppData\Local` |
 | `$env:COMPUTERNAME` | PowerShell | `VETYMAE` |
 | `$root` | `init.ps1` | `S:\Git\winos` |
 | `$name` | entry.name | `AIMP` |
@@ -111,8 +111,8 @@ Variables expanded in `Resolve-EntryPath` via `$ExecutionContext.InvokeCommand.E
     {
       "name": "AIMP",
       "method": "symlink",
-      "from": "C:\\Users\\oqyude\\Storage\\persist\\AIMP",
-      "to": "C:\\Users\\oqyude\\AppData\\Roaming\\AIMP",
+      "from": "C:\\Users\\<user>\\Storage\\persist\\AIMP",
+      "to": "C:\\Users\\<user>\\AppData\\Roaming\\AIMP",
       "subentries": [
         {
           "from": "C:\\...\\AIMP.ini",

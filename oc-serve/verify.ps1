@@ -20,7 +20,7 @@ param(
 
 # при перенаправлении в файл/пайп отдаём UTF-8 (в интерактивной консоли
 # PowerShell сам пишет через Unicode API, там кодировку не трогаем)
-if ([Console]::IsOutputRedirected) { try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { } }
+if ([Console]::IsOutputRedirected) { try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { Write-Verbose "Output encoding not changed: $($_.Exception.Message)" } }
 
 $stateDir = Join-Path $env:USERPROFILE '.local\state\oc-serve'
 $ok = 0; $bad = 0
