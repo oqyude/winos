@@ -9,11 +9,14 @@ if (-not $Storage) {
     . (Join-Path $PSScriptRoot "..\init.ps1")
 }
 
+. (Join-Path $PSScriptRoot "common\Serve.ps1")
+
 $serviceName = "OpenCodeServe"
-$configDir = Join-Path $data "opencode-serve"
-$configFile = Join-Path $configDir "config.json"
-$envFile = Join-Path $configDir ".env"
-$runnerScript = Join-Path $PSScriptRoot "opencode-serve\runner.ps1"
+$servePaths = Get-WinosServeConfigPaths -DataDir $data -Service "opencode-serve"
+$configDir = $servePaths.ConfigDir
+$configFile = $servePaths.ConfigPath
+$envFile = $servePaths.EnvPath
+$runnerScript = Join-Path (Join-Path $PSScriptRoot "opencode-serve") "runner.ps1"
 
 switch ($action) {
     "setup" {
@@ -53,9 +56,17 @@ switch ($action) {
         if (-not (Test-Path $envFile) -and -not $env:OPENCODE_SERVER_PASSWORD) {
             $password = Read-Host "Enter OPENCODE_SERVER_PASSWORD (leave empty to skip)"
             if ($password) {
-                "OPENCODE_SERVER_PASSWORD=$password" | Set-Content -Path $envFile -Encoding utf8
-                # Protect file: current user read-only, no inheritance
-                icacls $envFile /inheritance:r /grant "$env:USERNAME:R" | Out-Null
+                "OPENCODE_SERVER_PASSWORD=$password" | Set-Content -Path $envFile -Encoding utf8 -ErrorAction Stop
+                # Protect file: current user read-only, no inheritance, then read
+                # the ACL back and verify it. On failure remove the newly written
+                # secret rather than leaving it with inherited permissions.
+                try {
+                    Protect-WinosSecretFile -Path $envFile
+                } catch {
+                    Remove-Item -LiteralPath $envFile -Force -ErrorAction SilentlyContinue
+                    Write-Host "Failed to secure ${envFile}: $($_.Exception.Message)" -ForegroundColor Red
+                    exit 1
+                }
             }
         }
 
@@ -114,12 +125,12 @@ switch ($action) {
         Write-Host "  Last Result: $($info.LastTaskResult)" -ForegroundColor DarkGray
         Write-Host "  Next Run:    $($info.NextRunTime)" -ForegroundColor DarkGray
 
-        # Check if opencode serve process is running
-        $proc = Get-Process -Name "opencode" -ErrorAction SilentlyContinue | Where-Object {
-            $_.CommandLine -match "serve"
-        }
-        if ($proc) {
-            Write-Host "  Process:     " -NoNewline; Write-Host "Running (PID: $($proc.Id))" -ForegroundColor Green
+        # Check if opencode serve process is running. Get-CimInstance works in
+        # Windows PowerShell 5.1 as well as PowerShell 7 (the Process object's
+        # CommandLine property does not exist under 5.1).
+        $proc = @(Get-WinosServeProcess -Name "opencode" -CommandLinePattern "serve")
+        if ($proc.Count -gt 0) {
+            Write-Host "  Process:     " -NoNewline; Write-Host "Running (PID: $($proc[0].Id))" -ForegroundColor Green
         }
         else {
             Write-Host "  Process:     " -NoNewline; Write-Host "Not running" -ForegroundColor Red

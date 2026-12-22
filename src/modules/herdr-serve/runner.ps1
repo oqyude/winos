@@ -1,21 +1,25 @@
 <#
 .SYNOPSIS
-    Runner script for the HerdrServe scheduled task.
-    Reads data/herdr-serve/config.json, launches `herdr server`.
+    Runner script for the HerdrServe Scheduled Task.
+    Reads $data/herdr-serve/config.json, launches `herdr server`.
+
+.DESCRIPTION
+    The data directory is resolved through src/host-paths.ps1 (via
+    Resolve-WinosServeDataDir), the same rule herdr-serve.ps1 uses. A missing
+    config.json fails loudly instead of silently running with built-in defaults.
 #>
-$configPath = Join-Path $PSScriptRoot "..\..\..\data\herdr-serve\config.json"
+$ErrorActionPreference = 'Stop'
 
-$herdrCmd        = "herdr"
-$allowUnelevated = $true
+. (Join-Path $PSScriptRoot "..\common\Serve.ps1")
 
-if (Test-Path $configPath) {
-    $config = Get-Content $configPath -Raw | ConvertFrom-Json
+$dataDir = Resolve-WinosServeDataDir
+$servePaths = Get-WinosServeConfigPaths -DataDir $dataDir -Service "herdr-serve"
 
-    if ($config.herdr) { $herdrCmd = $config.herdr }
-
-    if ($null -ne $config.allowUnelevatedClients) {
-        $allowUnelevated = [bool]$config.allowUnelevatedClients
-    }
+try {
+    $settings = Read-WinosHerdrRunnerConfig -ConfigPath $servePaths.ConfigPath
+} catch {
+    [Console]::Error.WriteLine("herdr-serve runner: $($_.Exception.Message)")
+    exit 1
 }
 
 # A non-elevated herdr server blocks ordinary same-account clients (other
@@ -23,8 +27,15 @@ if (Test-Path $configPath) {
 # socket to those clients, at the cost of closing every pane on the server's
 # elevated side. Configurable in config.json so the operator can flip it
 # without editing this script.
-if ($allowUnelevated) {
-    & $herdrCmd server --allow-unelevated-clients
-} else {
-    & $herdrCmd server
+try {
+    if ($settings.AllowUnelevatedClients) {
+        & $settings.Herdr server --allow-unelevated-clients
+    } else {
+        & $settings.Herdr server
+    }
+    if ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }
+    exit 0
+} catch {
+    [Console]::Error.WriteLine("herdr-serve runner: failed to start '$($settings.Herdr)': $($_.Exception.Message)")
+    exit 1
 }

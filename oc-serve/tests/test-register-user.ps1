@@ -1,4 +1,4 @@
-# Функциональный тест Resolve-User / Assert-UserResolvable из register-task.ps1.
+﻿# Функциональный тест Resolve-User / Assert-UserResolvable из register-task.ps1.
 # Скрипт целиком запустить нельзя (нужен админ + Планировщик), поэтому
 # достаём из него только определения функций и проверяем их.
 $ErrorActionPreference = 'Stop'

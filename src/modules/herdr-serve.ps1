@@ -9,14 +9,17 @@ if (-not $Storage) {
     . (Join-Path $PSScriptRoot "..\init.ps1")
 }
 
+. (Join-Path $PSScriptRoot "common\Serve.ps1")
+
 # herdr is a headless server (no HTTP port). Its API lives on a local socket at
 # %APPDATA%\Roaming\herdr\herdr.sock; clients connect to it from terminals and
 # IDE plugins. The scheduled task launches `herdr server` at logon so the
 # persistent session is already running when the user opens a terminal.
 $serviceName = "HerdrServe"
-$configDir   = Join-Path $data "herdr-serve"
-$configFile  = Join-Path $configDir "config.json"
-$runnerScript = Join-Path $PSScriptRoot "herdr-serve\runner.ps1"
+$servePaths = Get-WinosServeConfigPaths -DataDir $data -Service "herdr-serve"
+$configDir = $servePaths.ConfigDir
+$configFile = $servePaths.ConfigPath
+$runnerScript = Join-Path (Join-Path $PSScriptRoot "herdr-serve") "runner.ps1"
 
 switch ($action) {
     "setup" {

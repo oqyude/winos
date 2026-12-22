@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-    Run PSScriptAnalyzer across src, tests and scripts.
+    Run PSScriptAnalyzer across src, tests, scripts, main.ps1, oc-serve and
+    data/isolate.
 
 .DESCRIPTION
     Single .CI entry point for static analysis.
@@ -28,7 +29,7 @@ $ErrorActionPreference = 'Stop'
 # Anchor to $PSScriptRoot so the script behaves identically from any cwd.
 $repoRoot     = Split-Path -Parent $PSScriptRoot
 $settingsPath = Join-Path $repoRoot '.pspsscriptanalyzer.psd1'
-$trees        = @('src', 'tests', 'scripts')
+$trees        = @('src', 'tests', 'scripts', 'main.ps1', 'oc-serve', 'data/isolate')
 
 if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
     Write-Warning 'PSScriptAnalyzer is not installed.'
@@ -56,8 +57,8 @@ $total = 0
 foreach ($tree in $trees) {
     $path = Join-Path $repoRoot $tree
     if (-not (Test-Path -LiteralPath $path)) {
-        # A missing tree counts as a problem, not a pass: these three are core
-        # to the repo, and "clean" about an incomplete checkout is a lie.
+        # A missing tree counts as a problem, not a pass: these are core to the
+        # repo, and "clean" about an incomplete checkout is a lie.
         Write-Warning "Missing tree: $path"
         $total++
         continue

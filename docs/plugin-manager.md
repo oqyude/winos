@@ -315,7 +315,7 @@ but not emitted by `adopt`.
 ## Invocation
 
 ```powershell
-# Interactive (planned, not yet wired):
+# Interactive (main.ps1 menu):
 .\main.ps1
   -> Plugin Manager
   -> [1] plan     # probe + show table + save snapshot
@@ -326,12 +326,12 @@ but not emitted by `adopt`.
   -> [6] status   # report drift since the last snapshot
 
 # Direct CLI:
-pwsh -File ./src/modules/plugin-manager.ps1 -action plan
-pwsh -File ./src/modules/plugin-manager.ps1 -action apply
-pwsh -File ./src/modules/plugin-manager.ps1 -action apply -Force
-pwsh -File ./src/modules/plugin-manager.ps1 -action revert -WhatIf
-pwsh -File ./src/modules/plugin-manager.ps1 -action adopt -Confirm:$false
-pwsh -File ./src/modules/plugin-manager.ps1 -action snapshot
+pwsh -File ./src/modules/plugins/plugin-manager.ps1 -action plan
+pwsh -File ./src/modules/plugins/plugin-manager.ps1 -action apply
+pwsh -File ./src/modules/plugins/plugin-manager.ps1 -action apply -Force
+pwsh -File ./src/modules/plugins/plugin-manager.ps1 -action revert -WhatIf
+pwsh -File ./src/modules/plugins/plugin-manager.ps1 -action adopt -Confirm:$false
+pwsh -File ./src/modules/plugins/plugin-manager.ps1 -action snapshot
 ```
 
 ## Components
@@ -339,20 +339,22 @@ pwsh -File ./src/modules/plugin-manager.ps1 -action snapshot
 | File | Role |
 |---|---|
 | `src/init.ps1` | Bootstrap: sets `$root`, sources `vars.ps1`. |
-| `src/vars.ps1` | Defines `$pluginRoot`, `$stateFile`, `$snapshotFile`, `$modules`. |
+| `src/vars.ps1` | winos module registry and per-host paths (via `src/host-paths.ps1`). |
+| `src/modules/plugins/vars.ps1` | Defines `$pluginRoot` (resolved if not already set), `$stateFile`, `$snapshotFile`, `$manifestDir`, versions. |
 | `src/modules/common/State.ps1` | Pure functions: `Get-SymlinkSubState`, `Compare-State`, `Invoke-SafeAction`, `Format-Plan`, `Save-Snapshot`. |
-| `src/modules/common/StateFile.ps1` | `Read-PluginDeploymentState`, `Write-PluginDeploymentState`, `Get-EnabledPlugins`. |
-| `src/modules/common/Discovery.ps1` | `Get-PluginFolders`, `Discover-Plugin`, `Invoke-Adopt`. |
-| `src/modules/common/Manifest.ps1` | `Get-PluginManifest`, `Test-Manifest`, `Get-Prop`, `Get-ManifestSection`, `Get-Manifest*Steps`, `Resolve-ManifestPath`. |
-| `src/modules/common/Verify.ps1` | `Get-VerifyReport`: read-only pre-flight over resolved entries. |
-| `src/modules/methods/registry-import.ps1` | `Import-RegistryFile` (reg import wrapper). |
-| `src/modules/methods/copy-tree.ps1` | `Invoke-CopyTree`, `Remove-CopyTree` (robocopy /MIR). |
-| `src/modules/methods/process-kill.ps1` | `Invoke-ProcessScript` (run .cmd or .ps1). |
-| `manifests/<Name>.json` | Per-plugin behavior declaration. 25 shipped. |
+| `src/modules/plugins/common/StateFile.ps1` | `Read-PluginDeploymentState`, `Write-PluginDeploymentState`, `Get-EnabledPlugins`. |
+| `src/modules/plugins/common/Sandbox.ps1` | `Enable-Sandbox`, `Get-SandboxPluginRoot`, path mapping for `-Sandbox`. |
+| `src/modules/plugins/common/Discovery.ps1` | `Get-PluginFolders`, `Discover-Plugin`, `Invoke-Adopt`. |
+| `src/modules/plugins/common/Manifest.ps1` | `Get-PluginManifest`, `Test-Manifest`, `Get-Prop`, `Get-ManifestSection`, `Get-Manifest*Steps`, `Resolve-ManifestPath`. |
+| `src/modules/plugins/common/Verify.ps1` | `Get-VerifyReport`: read-only pre-flight over resolved entries. |
+| `src/modules/plugins/methods/registry-import.ps1` | `Import-RegistryFile` (reg import wrapper). |
+| `src/modules/plugins/methods/copy-tree.ps1` | `Invoke-CopyTree` (robocopy `/E`; `/MIR` was removed because copy targets are shared between vendors), `Remove-CopyTree`. |
+| `src/modules/plugins/methods/process-kill.ps1` | `Invoke-ProcessScript` (run .cmd or .ps1). |
+| `manifests/<Name>.json` | Per-plugin behavior declaration. 29 shipped. |
 | `scripts/audit-plugins.ps1` | Read-only audit of mappings vs the live system. |
 | `scripts/generate-manifests.ps1` | Writes manifests from the links the machine already has. |
 | `scripts/new-test-plugins.ps1` | Populates `S:\Plugins\Test` for sandbox runs. |
-| `src/modules/plugin-manager.ps1` | Entry point with action dispatch. |
+| `src/modules/plugins/plugin-manager.ps1` | Entry point with action dispatch. |
 | `state/plugin-deployment.json` | Declared state (committed to git). |
 | `state/plugin-deployment-snapshot.json` | Last probe (gitignored). |
 | `manifests/<Name>.json` | Per-plugin behavior (Phase 3+). Tracked in git. |
@@ -385,7 +387,7 @@ After adopt, inactive plugin folders are not in `state.json`. To enable one:
      ]
    }
    ```
-2. Run `pwsh -File src/modules/plugin-manager.ps1 -action plan` to preview.
+2. Run `pwsh -File src/modules/plugins/plugin-manager.ps1 -action plan` to preview.
 3. Run `apply` to create the junctions.
 4. The plugin is now available in your DAW.
 
@@ -460,13 +462,8 @@ producing doubled prefixes. Use `C:\Test` or the drive of your choice.
 
 ## Future work
 
-- **Phase 3** — `plugin.psd1` manifests for plugins with non-standard layouts
-  (registry, xcopy, process kill). The state file gains `Registry`, `Copy`,
-  `Process` step types in addition to `mappings`.
 - Manifests for the remaining vendors, so every `.bat` with non-trivial setup
   has an equivalent.
 - `Invoke-CopyTree` is enable-only. Reverting Waves does not undo its Native
   Instruments Service Center copy, matching the old `.bat`; `Remove-CopyTree`
   exists for when that should change.
-- Interactive menu in `main.ps1`, mirroring `winos`.
-- `scripts/lint.ps1` and `scripts/test.ps1` shims.
