@@ -232,6 +232,14 @@ declaring it says nothing about when the task runs.
 | Declaration | Task name on the hosts | Logon | Trigger | Action |
 |---|---|---|---|---|
 | `OpenCodeServe.xml` | `OpenCode Serve` (lamet), `opencode-serve` (vetymae) | `InteractiveToken` (LeastPrivilege) | Boot + at logon | `__GIT_BASH__ -lc "bash <profile>/.local/share/metaagent/tools/host-scripts/opencode-serve.sh"` |
+| `ScoopCleanup.xml` | `ScoopCleanup` | `InteractiveToken` (LeastPrivilege) | Boot + at logon | `C:\Windows\System32\cmd.exe /c "scoop cleanup --all && scoop cache rm --all"` |
+
+`ScoopCleanup.xml` removes old Scoop versions and the download cache at PC
+start. It runs through `cmd.exe` because `&&` is cmd syntax and the owner's
+scoop shim is found on the user's PATH exactly as it is interactively; there
+is no launcher script to check on disk. It has a 1-hour execution limit and no
+restart budget (a locked file is retried on the next boot/logon, not five
+times a minute).
 
 ### The action describes what really runs
 

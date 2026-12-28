@@ -536,6 +536,24 @@ Describe "the declared tasks" {
         $raw | Should -Match 'Get-TaskNameKey'
         $raw | Should -Match '-lc'
     }
+
+    It "ships a declaration for the scoop cleanup task" {
+        $values = Get-SchedulerHostValues -DataRoot 'C:\data' -ToolsDir 'C:\Tools' -UserProfile 'C:\Users\u' -User 'HOST\u'
+        $declaration = (Get-SchedulerTaskDeclarations -TemplateDir $script:templateDir -Values $values) |
+            Where-Object { $_.Name -eq 'ScoopCleanup' }
+
+        $declaration | Should -Not -BeNullOrEmpty
+        $declaration.Xml | Should -Not -Match '__[A-Z_]+__'
+
+        $facts = Get-TaskFacts -Xml $declaration.Xml
+        $facts.Command   | Should -Be 'C:\Windows\System32\cmd.exe'
+        $facts.Arguments | Should -Be '/c "scoop cleanup --all && scoop cache rm --all"'
+        @($facts.Triggers) | Should -Be @('Boot', 'Logon:HOST\u')
+        $facts.LogonType | Should -Be 'InteractiveToken'
+        $facts.RunLevel  | Should -Be 'LeastPrivilege'
+        $facts.DisallowStartIfOnBatteries | Should -Be 'false'
+        $facts.StopIfGoingOnBatteries     | Should -Be 'false'
+    }
 }
 
 Describe "scheduler.ps1" {
@@ -579,9 +597,19 @@ Describe "scheduler.ps1" {
             'Unregister-ScheduledTask' = 0
         }
         $script:RegisteredName = $null
+        $script:RegisteredXml  = $null
 
         # The machine the test pretends to be: name -> exported XML.
         $script:StubTasks = [ordered]@{}
+
+        # Every declaration in the template dir is present on the machine
+        # unless a test explicitly removes or drifts it. ScoopCleanup resolves
+        # only __USER__, so the resolved declaration is a valid live stub for
+        # the ambient HOST\user environment set above.
+        $script:ScoopCleanupLiveXml = (Get-SchedulerTaskDeclarations -TemplateDir $script:templateDir -Values (Get-SchedulerHostValues -DataRoot $storage -ToolsDir $storage -UserProfile $storage -User 'HOST\user')) |
+            Where-Object { $_.Name -eq 'ScoopCleanup' } |
+            Select-Object -ExpandProperty Xml
+        $script:StubTasks['ScoopCleanup'] = $script:ScoopCleanupLiveXml
 
         function Get-Command {
             [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Test double')]
@@ -618,6 +646,7 @@ Describe "scheduler.ps1" {
             param([string]$TaskName, [string]$Xml, [switch]$Force)
             $script:Calls['Register-ScheduledTask']++
             $script:RegisteredName = $TaskName
+            $script:RegisteredXml  = $Xml
         }
         function Unregister-ScheduledTask {
             [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '', Justification = 'Signature must match the real cmdlet')]
@@ -743,6 +772,9 @@ Describe "scheduler.ps1" {
         $script:Calls['Register-ScheduledTask'] | Should -Be 1
         $script:RegisteredName                  | Should -Be 'OpenCode Serve'
         $script:Calls['Unregister-ScheduledTask'] | Should -Be 0
+        # Register-ScheduledTask decodes the string as UTF-16: a UTF-8
+        # declaration header would be rejected as malformed XML.
+        $script:RegisteredXml | Should -Match '<\?xml[^>]*encoding="UTF-16"'
     }
 
     It "apply skips a task whose launcher is not on disk" {

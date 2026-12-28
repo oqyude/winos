@@ -567,7 +567,19 @@ function Set-Task {
         return $false
     }
 
-    Register-ScheduledTask -TaskName $Name -Xml $Xml -Force | Out-Null
+    # Register-ScheduledTask takes the task document as a STRING, and Task
+    # Scheduler's CIM endpoint decodes that string as UTF-16. A declaration
+    # is a UTF-8 text file, so its XML declaration says UTF-8; passing it
+    # through unchanged fails with "unable to switch the encoding"
+    # (HRESULT 0x8004131a). Normalise only the declared encoding before
+    # handing the string over; the file and the diff keep the original.
+    $registerXml = [regex]::Replace(
+        $Xml,
+        '(<\?xml[^>]*\bencoding\s*=\s*")[^"]+(")',
+        '${1}UTF-16${2}'
+    )
+
+    Register-ScheduledTask -TaskName $Name -Xml $registerXml -Force | Out-Null
     return $true
 }
 
