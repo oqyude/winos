@@ -1,0 +1,39 @@
+{
+    "version": "0.4.0",
+    "description": "Nifodea - offline personal finance forecasting desktop app (Tauri + Rust core)",
+    "homepage": "https://git.zeroq.su/oqyude/nifodea",
+    "license": "MIT",
+    "notes": [
+        "MVP build is unsigned: Windows SmartScreen may show a warning on first launch.",
+        "Data is stored in ~/.local/share/nifodea (override with NIFODEA_DATA_DIR).",
+        "Debug mode: `nifodea webui` serves the same web UI in a normal browser at http://127.0.0.1:7310 (loopback only; options: --port <1-65535>, --assets <dist dir>).",
+        "Release build: the url points at the GitHub release asset for this version (https://github.com/oqyude/nifodea/releases)."
+    ],
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/oqyude/nifodea/releases/download/v0.4.0/nifodea-0.4.0-windows-x64.zip",
+            "hash": "0ec3f26eed5a83c176d9011e5b88e0cb7e0142a901f3adbd05c5cb903c2b79f7"
+        }
+    },
+    "bin": "nifodea.exe",
+    "shortcuts": [
+        [
+            "nifodea.exe",
+            "Nifodea"
+        ]
+    ],
+    "checkver": {
+        "github": "https://github.com/oqyude/nifodea",
+        "regex": "v([\\d.]+)"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/oqyude/nifodea/releases/download/v$version/nifodea-$version-windows-x64.zip"
+            }
+        },
+        "hash": {
+            "mode": "download"
+        }
+    }
+}
